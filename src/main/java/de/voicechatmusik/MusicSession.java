@@ -250,7 +250,7 @@ final class MusicSession implements Runnable {
         current = track;
         currentTitle = null;
         try {
-            source = track.file() != null ? AudioSources.openFile(track) : lava.open(track.identifier());
+            source = track.file() != null ? AudioSources.openFile(track) : lava.open(track.online());
             currentTitle = source.title();
             notifyMembers(Component.text("♪ Spielt jetzt: ", NamedTextColor.GREEN)
                     .append(Component.text(currentTitle(), NamedTextColor.WHITE)));

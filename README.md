@@ -25,7 +25,7 @@ Im Voice-Chat-Menü gibt es eine eigene Lautstärke-Kategorie **„Musik"**.
 
 ## Permissions
 - `voicechatmusik.use` (Standard: alle) – Befehle nutzen
-- `voicechatmusik.url` (Standard: OP) – Links und `ytsearch:`/`scsearch:` nutzen (YouTube, SoundCloud, Bandcamp, Twitch, Vimeo, direkte Audio-Links). Bei Playlist-Links wird nur ein Titel gespielt.
+- `voicechatmusik.url` (Standard: OP) – Links und `ytsearch:`/`scsearch:` nutzen (YouTube, SoundCloud, Bandcamp, Twitch, Vimeo, direkte Audio-Links). Playlist-Links reihen alle Titel ein (bis `max-queue-size`); ein Link mit `&list=` plus gewähltem Video (`watch?v=…&list=…`) spielt nur dieses Video.
 
 Wenn die letzte Person die Gruppe verlässt, endet die Sitzung automatisch.
 

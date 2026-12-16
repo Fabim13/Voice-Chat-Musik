@@ -113,7 +113,13 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                     return true;
                 }
                 String input = String.join(" ", List.of(args).subList(1, args.length));
-                Track track = resolve(player, input);
+                String lower = input.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("http://") || lower.startsWith("https://")
+                        || lower.startsWith("ytsearch:") || lower.startsWith("scsearch:")) {
+                    playOnline(player, input);
+                    return true;
+                }
+                Track track = resolveFile(player, input);
                 if (track == null) {
                     return true;
                 }
@@ -186,19 +192,57 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
         }
     }
 
-    /** Wandelt die Eingabe in einen Titel um; sendet selbst die Fehlermeldung und gibt dann null zurück. */
-    private Track resolve(Player player, String input) {
-        String lower = input.toLowerCase(Locale.ROOT);
-        boolean link = lower.startsWith("http://") || lower.startsWith("https://");
-        boolean search = lower.startsWith("ytsearch:") || lower.startsWith("scsearch:");
-        if (link || search) {
-            if (!getConfig().getBoolean("allow-urls", true) || !player.hasPermission("voicechatmusik.url")) {
-                error(player, "Links sind auf diesem Server nicht erlaubt.");
-                return null;
-            }
-            return Track.ofIdentifier(input);
+    /** Löst einen Online-Link im Hintergrund auf und reiht danach alle Titel (Playlist) ein. */
+    private void playOnline(Player player, String input) {
+        if (!getConfig().getBoolean("allow-urls", true) || !player.hasPermission("voicechatmusik.url")) {
+            error(player, "Links sind auf diesem Server nicht erlaubt.");
+            return;
         }
+        info(player, "Lade …");
+        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+            List<Track> tracks;
+            try {
+                tracks = lava.resolve(input).stream().map(Track::ofOnline).toList();
+            } catch (Exception e) {
+                getServer().getScheduler().runTask(this, () -> error(player,
+                        "Konnte nicht geladen werden: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName())));
+                return;
+            }
+            getServer().getScheduler().runTask(this, () -> enqueueAll(player, tracks));
+        });
+    }
 
+    private void enqueueAll(Player player, List<Track> tracks) {
+        if (!player.isOnline()) {
+            return;
+        }
+        Group group = manager.groupOf(player);
+        if (group == null) {
+            error(player, "Du bist in der Zwischenzeit aus der Voice-Chat-Gruppe ausgetreten.");
+            return;
+        }
+        MusicSession session = manager.getOrCreate(player, group);
+        int max = getConfig().getInt("max-queue-size", 25);
+        int added = 0;
+        for (Track track : tracks) {
+            if (!session.enqueue(track, max)) {
+                break;
+            }
+            added++;
+        }
+        manager.tick();
+        if (added == 0) {
+            error(player, "Die Warteschlange ist voll.");
+        } else if (tracks.size() == 1) {
+            info(player, "Zur Warteschlange hinzugefügt: " + tracks.get(0).title());
+        } else {
+            info(player, added + " Titel zur Warteschlange hinzugefügt"
+                    + (added < tracks.size() ? " (" + (tracks.size() - added) + " übersprungen, Warteschlange voll)" : "") + ".");
+        }
+    }
+
+    /** Lokale Datei im Musik-Ordner; sendet selbst die Fehlermeldung und gibt dann null zurück. */
+    private Track resolveFile(Player player, String input) {
         Path file = musicDir.resolve(input).normalize();
         if (!file.startsWith(musicDir) || !Files.isRegularFile(file)) {
             error(player, "Datei nicht gefunden. Mit /music list siehst du alle Titel.");

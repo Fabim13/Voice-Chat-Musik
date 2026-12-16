@@ -8,7 +8,7 @@ allow-urls: true
 default-volume: 100
 
 # Maximale Länge der Warteschlange pro Gruppe
-max-queue-size: 25
+max-queue-size: 25   # bei Playlists werden nur so viele Titel eingereiht
 
 # YouTube blockiert Server-IPs teilweise ("Sign in to confirm you're not a bot").
 # Abhilfe: oauth auf true setzen, Server starten, den Google-Login-Code aus der Konsole bestätigen

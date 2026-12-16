@@ -15,6 +15,7 @@ import com.sedmelluq.discord.lavaplayer.track.playback.AudioFrame;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import org.bukkit.configuration.ConfigurationSection;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -44,22 +45,29 @@ final class LavaSupport {
                 com.sedmelluq.discord.lavaplayer.source.youtube.YoutubeAudioSourceManager.class);
     }
 
-    AudioSource open(String identifier) throws Exception {
-        CompletableFuture<AudioTrack> result = new CompletableFuture<>();
+    /**
+     * Löst einen Link oder ytsearch:/scsearch: auf (blockierend, nicht im Hauptthread aufrufen).
+     * Suche -> erster Treffer; Link mit gewähltem Titel -> nur dieser Titel; reine Playlist -> alle Titel.
+     */
+    List<AudioTrack> resolve(String identifier) throws Exception {
+        CompletableFuture<List<AudioTrack>> result = new CompletableFuture<>();
         manager.loadItem(identifier, new AudioLoadResultHandler() {
             @Override
             public void trackLoaded(AudioTrack track) {
-                result.complete(track);
+                result.complete(List.of(track));
             }
 
             @Override
             public void playlistLoaded(AudioPlaylist playlist) {
-                AudioTrack pick = playlist.getSelectedTrack() != null ? playlist.getSelectedTrack()
-                        : playlist.getTracks().isEmpty() ? null : playlist.getTracks().get(0);
-                if (pick == null) {
+                List<AudioTrack> tracks = playlist.getTracks();
+                if (tracks.isEmpty()) {
                     result.completeExceptionally(new IllegalStateException("Die Playlist ist leer."));
+                } else if (playlist.isSearchResult()) {
+                    result.complete(List.of(tracks.get(0)));
+                } else if (playlist.getSelectedTrack() != null) {
+                    result.complete(List.of(playlist.getSelectedTrack()));
                 } else {
-                    result.complete(pick);
+                    result.complete(List.copyOf(tracks));
                 }
             }
 
@@ -74,14 +82,17 @@ final class LavaSupport {
             }
         });
 
-        AudioTrack track;
         try {
-            track = result.get(30, TimeUnit.SECONDS);
+            return result.get(60, TimeUnit.SECONDS);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             throw new Exception(cause.getMessage() != null ? cause.getMessage() : cause.toString(), cause);
         }
-        return new LavaSource(manager.createPlayer(), track);
+    }
+
+    AudioSource open(AudioTrack track) {
+        // makeClone: derselbe Titel kann mehrfach gespielt werden (loop, erneutes Einreihen)
+        return new LavaSource(manager.createPlayer(), track.makeClone());
     }
 
     void shutdown() {
@@ -143,10 +154,7 @@ final class LavaSupport {
 
         @Override
         public String title() {
-            String author = track.getInfo().author;
-            String title = track.getInfo().title;
-            return author == null || author.isBlank() || "Unknown artist".equalsIgnoreCase(author)
-                    ? title : author + " – " + title;
+            return Track.ofOnline(track).title();
         }
 
         @Override
