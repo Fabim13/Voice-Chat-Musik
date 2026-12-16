@@ -30,7 +30,7 @@ final class MusicSession implements Runnable {
     private static final int FRAME_BYTES = FRAME_SAMPLES * 2; // 16 Bit mono
     private static final long FRAME_NANOS = 20_000_000L;
 
-    private final MusikPlugin plugin;
+    private final java.util.function.BiConsumer<java.util.Collection<UUID>, Component> notifier;
     private final LavaSupport lava;
     private final VoicechatServerApi api;
     private final UUID groupId;
@@ -40,6 +40,7 @@ final class MusicSession implements Runnable {
 
     private final LinkedBlockingDeque<Track> queue = new LinkedBlockingDeque<>();
     private final Map<UUID, AudioChannel> channels = new ConcurrentHashMap<>();
+    private final Map<UUID, VoicechatConnection> connections = new ConcurrentHashMap<>();
 
     private volatile Track current;
     private volatile AudioSource source;
@@ -50,8 +51,8 @@ final class MusicSession implements Runnable {
     private volatile boolean skipRequested;
     private volatile float volume;
 
-    MusicSession(MusikPlugin plugin, LavaSupport lava, VoicechatServerApi api, UUID groupId, String groupName, int volumePercent) {
-        this.plugin = plugin;
+    MusicSession(java.util.function.BiConsumer<java.util.Collection<UUID>, Component> notifier, LavaSupport lava, VoicechatServerApi api, UUID groupId, String groupName, int volumePercent) {
+        this.notifier = notifier;
         this.lava = lava;
         this.api = api;
         this.groupId = groupId;
@@ -130,17 +131,24 @@ final class MusicSession implements Runnable {
 
     /** Legt für den Spieler einen Audiokanal an, falls er noch keinen hat. */
     void addMember(Player player, VoicechatConnection connection) {
-        channels.computeIfAbsent(player.getUniqueId(), id -> {
+        UUID id = player.getUniqueId();
+        VoicechatConnection old = connections.get(id);
+        if (old != null && old != connection) {
+            removeMember(id); // Voice-Chat-Verbindung wurde neu aufgebaut -> neuen Kanal anlegen
+        }
+        channels.computeIfAbsent(id, key -> {
             AudioChannel channel = api.createStaticAudioChannel(
                     UUID.randomUUID(), api.fromServerLevel(player.getWorld()), connection);
             if (channel != null) {
                 channel.setCategory(MusikVoicechatPlugin.CATEGORY_ID);
+                connections.put(key, connection);
             }
             return channel;
         });
     }
 
     void removeMember(UUID playerId) {
+        connections.remove(playerId);
         AudioChannel channel = channels.remove(playerId);
         if (channel != null) {
             channel.flush();
@@ -274,15 +282,7 @@ final class MusicSession implements Runnable {
     }
 
     private void notifyMembers(Component message) {
-        List<UUID> ids = new ArrayList<>(channels.keySet());
-        plugin.getServer().getScheduler().runTask(plugin, () -> {
-            for (UUID id : ids) {
-                Player p = plugin.getServer().getPlayer(id);
-                if (p != null) {
-                    p.sendMessage(message);
-                }
-            }
-        });
+        notifier.accept(new ArrayList<>(channels.keySet()), message);
     }
 
     private static void sleepMillis(long ms) {

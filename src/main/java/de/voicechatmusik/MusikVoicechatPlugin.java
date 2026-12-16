@@ -44,5 +44,6 @@ public final class MusikVoicechatPlugin implements VoicechatPlugin {
                 .build();
         api.registerVolumeCategory(category);
         manager.setApi(api);
+        manager.logStartup();
     }
 }

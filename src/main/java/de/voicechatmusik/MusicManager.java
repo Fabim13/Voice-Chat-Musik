@@ -30,6 +30,33 @@ final class MusicManager {
         }
     }
 
+    /** Prüft den echten Opus-Encoder des Voice-Chat-Servers. */
+    String checkEncoder() {
+        VoicechatServerApi a = api;
+        if (a == null) {
+            return "Voice-Chat-Server noch nicht gestartet";
+        }
+        de.maxhenkel.voicechat.api.opus.OpusEncoder encoder = a.createEncoder();
+        try {
+            short[] pcm = new short[960];
+            for (int i = 0; i < pcm.length; i++) {
+                pcm[i] = (short) (8000 * Math.sin(2 * Math.PI * 440 * i / 48000.0));
+            }
+            byte[] out = encoder.encode(pcm);
+            return "OK (" + out.length + " Bytes pro 20-ms-Frame)";
+        } finally {
+            encoder.close();
+        }
+    }
+
+    void logStartup() {
+        try {
+            plugin.getLogger().info("Opus-Encoder: " + checkEncoder());
+        } catch (Throwable t) {
+            plugin.getLogger().severe("Opus-Encoder nicht nutzbar: " + t);
+        }
+    }
+
     boolean isReady() {
         return api != null;
     }
@@ -53,10 +80,21 @@ final class MusicManager {
 
     MusicSession getOrCreate(Player player, Group group) {
         return sessions.computeIfAbsent(group.getId(), id -> {
-            MusicSession session = new MusicSession(plugin, plugin.lava(), api, id, group.getName(),
+            MusicSession session = new MusicSession(this::notifyPlayers, plugin.lava(), api, id, group.getName(),
                     plugin.getConfig().getInt("default-volume", 100));
             session.start();
             return session;
+        });
+    }
+
+    private void notifyPlayers(java.util.Collection<UUID> ids, net.kyori.adventure.text.Component message) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            for (UUID id : ids) {
+                Player p = plugin.getServer().getPlayer(id);
+                if (p != null) {
+                    p.sendMessage(message);
+                }
+            }
         });
     }
 

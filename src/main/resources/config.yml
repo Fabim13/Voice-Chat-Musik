@@ -16,3 +16,6 @@ max-queue-size: 25   # bei Playlists werden nur so viele Titel eingereiht
 youtube:
   oauth: false
   oauth-refresh-token: ""
+
+# Links auf localhost/LAN/Link-Local-Adressen erlauben? (Sicherheitsrisiko, nur für Tests)
+allow-private-hosts: false

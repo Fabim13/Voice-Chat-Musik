@@ -22,11 +22,11 @@ import java.util.stream.Stream;
 public final class MusikPlugin extends JavaPlugin implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "play", "skip", "stop", "pause", "resume", "loop", "volume", "queue", "list", "mute", "help");
+            "play", "skip", "stop", "pause", "resume", "loop", "volume", "queue", "list", "mute", "help", "reload", "selftest");
 
     private MusicManager manager;
     private LavaSupport lava;
-    private Path musicDir;
+    private volatile Path musicDir;
 
     @Override
     public void onEnable() {
@@ -72,6 +72,24 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length > 0 && args[0].equalsIgnoreCase("selftest")) {
+            if (!sender.hasPermission("voicechatmusik.admin")) {
+                sender.sendMessage(Component.text("Dazu fehlt dir die Berechtigung.", NamedTextColor.RED));
+                return true;
+            }
+            selftest(sender, args.length > 1 ? args[1] : null);
+            return true;
+        }
+        if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
+            if (!sender.hasPermission("voicechatmusik.admin")) {
+                sender.sendMessage(Component.text("Dazu fehlt dir die Berechtigung.", NamedTextColor.RED));
+                return true;
+            }
+            reloadConfig();
+            musicDir = getDataFolder().toPath().resolve(getConfig().getString("music-folder", "music")).normalize();
+            sender.sendMessage(Component.text("[Musik] Konfiguration neu geladen (" + listFiles().size() + " Titel im Musik-Ordner).", NamedTextColor.YELLOW));
+            return true;
+        }
         if (!(sender instanceof Player player)) {
             sender.sendMessage("Dieser Befehl ist nur für Spieler.");
             return true;
@@ -192,6 +210,53 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
         }
     }
 
+    /** Admin-Diagnose: Opus-Encoder und (optional) Dekodierung einer URL inkl. native Bibliotheken. */
+    private void selftest(CommandSender sender, String url) {
+        sender.sendMessage("[Musik] Opus-Encoder: " + safe(manager::checkEncoder));
+        if (url == null) {
+            sender.sendMessage("[Musik] Tipp: /music selftest <url> prüft zusätzlich das Dekodieren eines Links.");
+            return;
+        }
+        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+            String result;
+            try {
+                String blocked = blockedHost(url);
+                if (blocked != null) {
+                    throw new IllegalArgumentException(blocked);
+                }
+                List<com.sedmelluq.discord.lavaplayer.track.AudioTrack> tracks = lava.resolve(url);
+                try (AudioSource src = lava.open(tracks.get(0))) {
+                    int frames = 0;
+                    long end = System.currentTimeMillis() + 20_000;
+                    while (frames < 50 && System.currentTimeMillis() < end) {
+                        byte[] f = src.nextFrame();
+                        if (f == null) {
+                            break;
+                        }
+                        if (f.length == 0) {
+                            Thread.sleep(10);
+                        } else {
+                            frames++;
+                        }
+                    }
+                    result = (frames >= 50 || frames > 0 ? "OK" : "FEHLER") + " – \"" + src.title() + "\", " + frames + " Frames dekodiert";
+                }
+            } catch (Throwable t) {
+                result = "FEHLER – " + t.getClass().getSimpleName() + ": " + t.getMessage();
+            }
+            String msg = "[Musik] Dekodieren: " + result;
+            getServer().getScheduler().runTask(this, () -> sender.sendMessage(msg));
+        });
+    }
+
+    private static String safe(java.util.concurrent.Callable<String> c) {
+        try {
+            return c.call();
+        } catch (Throwable t) {
+            return "FEHLER – " + t;
+        }
+    }
+
     /** Löst einen Online-Link im Hintergrund auf und reiht danach alle Titel (Playlist) ein. */
     private void playOnline(Player player, String input) {
         if (!getConfig().getBoolean("allow-urls", true) || !player.hasPermission("voicechatmusik.url")) {
@@ -202,6 +267,10 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
         getServer().getScheduler().runTaskAsynchronously(this, () -> {
             List<Track> tracks;
             try {
+                String blocked = blockedHost(input);
+                if (blocked != null) {
+                    throw new IllegalArgumentException(blocked);
+                }
                 tracks = lava.resolve(input).stream().map(Track::ofOnline).toList();
             } catch (Exception e) {
                 getServer().getScheduler().runTask(this, () -> error(player,
@@ -210,6 +279,28 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             }
             getServer().getScheduler().runTask(this, () -> enqueueAll(player, tracks));
         });
+    }
+
+    /** Schützt vor Zugriffen auf interne Adressen (localhost, LAN, Cloud-Metadaten). Null = erlaubt. */
+    private String blockedHost(String input) {
+        if (!input.regionMatches(true, 0, "http", 0, 4) || getConfig().getBoolean("allow-private-hosts", false)) {
+            return null;
+        }
+        try {
+            String host = java.net.URI.create(input).getHost();
+            if (host == null) {
+                return "Ungültiger Link.";
+            }
+            for (java.net.InetAddress a : java.net.InetAddress.getAllByName(host)) {
+                if (a.isLoopbackAddress() || a.isAnyLocalAddress() || a.isSiteLocalAddress()
+                        || a.isLinkLocalAddress() || a.isMulticastAddress()) {
+                    return "Links auf interne Adressen sind nicht erlaubt.";
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            return "Ungültiger Link oder Host nicht auflösbar.";
+        }
     }
 
     private void enqueueAll(Player player, List<Track> tracks) {

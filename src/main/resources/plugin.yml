@@ -16,3 +16,6 @@ permissions:
   voicechatmusik.url:
     description: Musik per http(s)-Link abspielen
     default: op
+  voicechatmusik.admin:
+    description: Diagnose-Befehl /music selftest
+    default: op
