@@ -1,0 +1,287 @@
+package de.voicechatmusik;
+
+import de.maxhenkel.voicechat.api.VoicechatConnection;
+import de.maxhenkel.voicechat.api.VoicechatServerApi;
+import de.maxhenkel.voicechat.api.audiochannel.AudioChannel;
+import de.maxhenkel.voicechat.api.opus.OpusEncoder;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.entity.Player;
+
+import javax.sound.sampled.AudioInputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.locks.LockSupport;
+
+/**
+ * Eine laufende Musik-Sitzung für genau eine Voice-Chat-Gruppe.
+ * Ein eigener Thread dekodiert im 20-ms-Takt einen Frame, kodiert ihn mit Opus
+ * und sendet ihn an alle Mitglieder der Gruppe (alle hören dieselbe Stelle).
+ */
+final class MusicSession implements Runnable {
+
+    private static final int FRAME_SAMPLES = 960;            // 20 ms bei 48 kHz
+    private static final int FRAME_BYTES = FRAME_SAMPLES * 2; // 16 Bit mono
+    private static final long FRAME_NANOS = 20_000_000L;
+
+    private final MusikPlugin plugin;
+    private final VoicechatServerApi api;
+    private final UUID groupId;
+    private final String groupName;
+    private final Thread thread;
+    private final OpusEncoder encoder;
+
+    private final LinkedBlockingDeque<Track> queue = new LinkedBlockingDeque<>();
+    private final Map<UUID, AudioChannel> channels = new ConcurrentHashMap<>();
+
+    private volatile Track current;
+    private volatile AudioInputStream stream;
+    private volatile boolean running = true;
+    private volatile boolean paused;
+    private volatile boolean loop;
+    private volatile boolean skipRequested;
+    private volatile float volume;
+
+    MusicSession(MusikPlugin plugin, VoicechatServerApi api, UUID groupId, String groupName, int volumePercent) {
+        this.plugin = plugin;
+        this.api = api;
+        this.groupId = groupId;
+        this.groupName = groupName;
+        this.volume = volumePercent / 100f;
+        this.encoder = api.createEncoder();
+        this.thread = new Thread(this, "VoiceChatMusik-" + groupName);
+        this.thread.setDaemon(true);
+    }
+
+    void start() {
+        thread.start();
+    }
+
+    UUID groupId() {
+        return groupId;
+    }
+
+    String groupName() {
+        return groupName;
+    }
+
+    // ---------- Steuerung (Hauptthread) ----------
+
+    boolean enqueue(Track track, int maxSize) {
+        if (queue.size() >= maxSize) {
+            return false;
+        }
+        queue.addLast(track);
+        return true;
+    }
+
+    void skip() {
+        skipRequested = true;
+    }
+
+    void stop() {
+        queue.clear();
+        loop = false;
+        skipRequested = true;
+    }
+
+    void setPaused(boolean paused) {
+        this.paused = paused;
+    }
+
+    boolean isPaused() {
+        return paused;
+    }
+
+    boolean toggleLoop() {
+        loop = !loop;
+        return loop;
+    }
+
+    void setVolumePercent(int percent) {
+        this.volume = percent / 100f;
+    }
+
+    int volumePercent() {
+        return Math.round(volume * 100f);
+    }
+
+    Track current() {
+        return current;
+    }
+
+    List<Track> queued() {
+        return new ArrayList<>(queue);
+    }
+
+    /** Legt für den Spieler einen Audiokanal an, falls er noch keinen hat. */
+    void addMember(Player player, VoicechatConnection connection) {
+        channels.computeIfAbsent(player.getUniqueId(), id -> {
+            AudioChannel channel = api.createStaticAudioChannel(
+                    UUID.randomUUID(), api.fromServerLevel(player.getWorld()), connection);
+            if (channel != null) {
+                channel.setCategory(MusikVoicechatPlugin.CATEGORY_ID);
+            }
+            return channel;
+        });
+    }
+
+    void removeMember(UUID playerId) {
+        AudioChannel channel = channels.remove(playerId);
+        if (channel != null) {
+            channel.flush();
+        }
+    }
+
+    Set<UUID> memberIds() {
+        return channels.keySet();
+    }
+
+    void shutdown() {
+        running = false;
+        thread.interrupt();
+    }
+
+    // ---------- Audio-Thread ----------
+
+    @Override
+    public void run() {
+        byte[] buf = new byte[FRAME_BYTES];
+        short[] samples = new short[FRAME_SAMPLES];
+        long next = System.nanoTime();
+
+        try {
+            while (running) {
+                if (stream == null && !openNext()) {
+                    sleepMillis(100);
+                    next = System.nanoTime();
+                    continue;
+                }
+                if (paused) {
+                    sleepMillis(50);
+                    next = System.nanoTime();
+                    continue;
+                }
+                if (skipRequested) {
+                    skipRequested = false;
+                    closeStream();
+                    current = null;
+                    continue;
+                }
+
+                int read;
+                try {
+                    read = stream.readNBytes(buf, 0, FRAME_BYTES);
+                } catch (Exception e) {
+                    notifyMembers(Component.text("Fehler beim Lesen von „" + current.title() + "“: " + e.getMessage(),
+                            NamedTextColor.RED));
+                    closeStream();
+                    current = null;
+                    continue;
+                }
+                if (read <= 0) {
+                    Track finished = current;
+                    closeStream();
+                    current = null;
+                    if (loop && finished != null) {
+                        queue.addLast(finished);
+                    }
+                    continue;
+                }
+                if (read < FRAME_BYTES) {
+                    java.util.Arrays.fill(buf, read, FRAME_BYTES, (byte) 0);
+                }
+
+                ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
+                float vol = volume;
+                if (vol != 1f) {
+                    for (int i = 0; i < samples.length; i++) {
+                        int v = Math.round(samples[i] * vol);
+                        samples[i] = (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, v));
+                    }
+                }
+
+                if (!channels.isEmpty()) {
+                    byte[] opus = encoder.encode(samples);
+                    for (AudioChannel channel : channels.values()) {
+                        channel.send(opus);
+                    }
+                }
+
+                next += FRAME_NANOS;
+                long wait = next - System.nanoTime();
+                if (wait > 0) {
+                    LockSupport.parkNanos(wait);
+                } else if (wait < -200_000_000L) {
+                    next = System.nanoTime(); // zu weit hinten (z. B. Netzwerk-Hänger): neu synchronisieren
+                }
+            }
+        } finally {
+            closeStream();
+            encoder.close();
+            for (AudioChannel channel : channels.values()) {
+                channel.flush();
+            }
+            channels.clear();
+        }
+    }
+
+    private boolean openNext() {
+        Track track = queue.pollFirst();
+        if (track == null) {
+            current = null;
+            return false;
+        }
+        current = track;
+        try {
+            stream = AudioSources.open(track);
+            notifyMembers(Component.text("♪ Spielt jetzt: ", NamedTextColor.GREEN)
+                    .append(Component.text(track.title(), NamedTextColor.WHITE)));
+            return true;
+        } catch (Exception e) {
+            current = null;
+            notifyMembers(Component.text("„" + track.title() + "“ konnte nicht geladen werden: "
+                    + e.getClass().getSimpleName() + (e.getMessage() != null ? " – " + e.getMessage() : ""),
+                    NamedTextColor.RED));
+            return false;
+        }
+    }
+
+    private void closeStream() {
+        AudioInputStream s = stream;
+        stream = null;
+        if (s != null) {
+            try {
+                s.close();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void notifyMembers(Component message) {
+        List<UUID> ids = new ArrayList<>(channels.keySet());
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            for (UUID id : ids) {
+                Player p = plugin.getServer().getPlayer(id);
+                if (p != null) {
+                    p.sendMessage(message);
+                }
+            }
+        });
+    }
+
+    private static void sleepMillis(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ignored) {
+            // wird über running geprüft
+        }
+    }
+}

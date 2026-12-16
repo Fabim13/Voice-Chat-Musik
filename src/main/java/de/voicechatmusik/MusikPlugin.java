@@ -1,0 +1,271 @@
+package de.voicechatmusik;
+
+import de.maxhenkel.voicechat.api.BukkitVoicechatService;
+import de.maxhenkel.voicechat.api.Group;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
+
+public final class MusikPlugin extends JavaPlugin implements CommandExecutor, TabCompleter {
+
+    private static final List<String> SUBCOMMANDS = List.of(
+            "play", "skip", "stop", "pause", "resume", "loop", "volume", "queue", "list", "mute", "help");
+
+    private MusicManager manager;
+    private Path musicDir;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        musicDir = getDataFolder().toPath().resolve(getConfig().getString("music-folder", "music")).normalize();
+        try {
+            Files.createDirectories(musicDir);
+        } catch (IOException e) {
+            getLogger().warning("Musik-Ordner konnte nicht angelegt werden: " + e.getMessage());
+        }
+
+        manager = new MusicManager(this);
+
+        BukkitVoicechatService service = getServer().getServicesManager().load(BukkitVoicechatService.class);
+        if (service == null) {
+            getLogger().severe("Simple Voice Chat wurde nicht gefunden – Plugin wird deaktiviert.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        service.registerPlugin(new MusikVoicechatPlugin(manager));
+
+        getServer().getScheduler().runTaskTimer(this, manager::tick, 20L, 20L);
+        getCommand("music").setExecutor(this);
+        getCommand("music").setTabCompleter(this);
+    }
+
+    @Override
+    public void onDisable() {
+        if (manager != null) {
+            manager.shutdown();
+        }
+    }
+
+    // ---------- Befehle ----------
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Dieser Befehl ist nur für Spieler.");
+            return true;
+        }
+        if (!player.hasPermission("voicechatmusik.use")) {
+            error(player, "Dazu fehlt dir die Berechtigung.");
+            return true;
+        }
+        String sub = args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT);
+
+        if (sub.equals("help")) {
+            help(player);
+            return true;
+        }
+        if (sub.equals("list")) {
+            list(player, args.length > 1 ? String.join(" ", List.of(args).subList(1, args.length)) : "");
+            return true;
+        }
+        if (sub.equals("mute")) {
+            boolean muted = manager.toggleMute(player);
+            info(player, muted ? "Musik für dich stummgeschaltet (/music mute zum Aufheben)." : "Du hörst die Musik wieder.");
+            return true;
+        }
+        if (!manager.isReady()) {
+            error(player, "Der Voice-Chat-Server ist noch nicht gestartet.");
+            return true;
+        }
+
+        Group group = manager.groupOf(player);
+        if (group == null) {
+            error(player, "Du bist in keiner Voice-Chat-Gruppe. Verbinde dich mit dem Voice Chat (Taste G) und tritt einer Gruppe bei oder erstelle eine.");
+            return true;
+        }
+
+        switch (sub) {
+            case "play" -> {
+                if (args.length < 2) {
+                    error(player, "Benutzung: /music play <datei|link>");
+                    return true;
+                }
+                String input = String.join(" ", List.of(args).subList(1, args.length));
+                Track track = resolve(player, input);
+                if (track == null) {
+                    return true;
+                }
+                MusicSession session = manager.getOrCreate(player, group);
+                if (!session.enqueue(track, getConfig().getInt("max-queue-size", 25))) {
+                    error(player, "Die Warteschlange ist voll.");
+                    return true;
+                }
+                manager.tick();
+                info(player, "Zur Warteschlange hinzugefügt: " + track.title());
+            }
+            case "skip", "stop", "pause", "resume", "loop", "volume", "queue" -> {
+                MusicSession session = manager.get(group);
+                if (session == null) {
+                    error(player, "In deiner Gruppe läuft gerade keine Musik.");
+                    return true;
+                }
+                control(player, session, sub, args);
+            }
+            default -> help(player);
+        }
+        return true;
+    }
+
+    private void control(Player player, MusicSession session, String sub, String[] args) {
+        switch (sub) {
+            case "skip" -> {
+                session.skip();
+                info(player, "Titel übersprungen.");
+            }
+            case "stop" -> {
+                session.stop();
+                info(player, "Wiedergabe gestoppt, Warteschlange geleert.");
+            }
+            case "pause" -> {
+                session.setPaused(true);
+                info(player, "Pausiert.");
+            }
+            case "resume" -> {
+                session.setPaused(false);
+                info(player, "Weiter geht's.");
+            }
+            case "loop" -> info(player, session.toggleLoop() ? "Wiederholung an." : "Wiederholung aus.");
+            case "volume" -> {
+                if (args.length < 2) {
+                    info(player, "Lautstärke: " + session.volumePercent() + " %");
+                    return;
+                }
+                try {
+                    int percent = Integer.parseInt(args[1].replace("%", ""));
+                    if (percent < 0 || percent > 200) {
+                        throw new NumberFormatException();
+                    }
+                    session.setVolumePercent(percent);
+                    info(player, "Lautstärke der Gruppe: " + percent + " %");
+                } catch (NumberFormatException e) {
+                    error(player, "Bitte eine Zahl von 0 bis 200 angeben.");
+                }
+            }
+            case "queue" -> {
+                Track current = session.current();
+                info(player, "Läuft: " + (current == null ? "–" : current.title()) + (session.isPaused() ? " (pausiert)" : ""));
+                List<Track> queued = session.queued();
+                for (int i = 0; i < queued.size(); i++) {
+                    player.sendMessage(Component.text((i + 1) + ". " + queued.get(i).title(), NamedTextColor.GRAY));
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** Wandelt die Eingabe in einen Titel um; sendet selbst die Fehlermeldung und gibt dann null zurück. */
+    private Track resolve(Player player, String input) {
+        if (input.regionMatches(true, 0, "http://", 0, 7) || input.regionMatches(true, 0, "https://", 0, 8)) {
+            if (!getConfig().getBoolean("allow-urls", true) || !player.hasPermission("voicechatmusik.url")) {
+                error(player, "Links sind auf diesem Server nicht erlaubt.");
+                return null;
+            }
+            try {
+                return Track.ofUrl(URI.create(input));
+            } catch (IllegalArgumentException e) {
+                error(player, "Ungültiger Link.");
+                return null;
+            }
+        }
+
+        Path file = musicDir.resolve(input).normalize();
+        if (!file.startsWith(musicDir) || !Files.isRegularFile(file)) {
+            error(player, "Datei nicht gefunden. Mit /music list siehst du alle Titel.");
+            return null;
+        }
+        if (!AudioSources.isSupportedFile(file.getFileName().toString())) {
+            error(player, "Dateityp nicht unterstützt (mp3, ogg, wav, aiff, au).");
+            return null;
+        }
+        return Track.ofFile(file);
+    }
+
+    private List<String> listFiles() {
+        try (Stream<Path> walk = Files.walk(musicDir, 4)) {
+            return walk.filter(Files::isRegularFile)
+                    .filter(p -> AudioSources.isSupportedFile(p.getFileName().toString()))
+                    .map(p -> musicDir.relativize(p).toString().replace('\\', '/'))
+                    .sorted(String.CASE_INSENSITIVE_ORDER)
+                    .toList();
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    private void list(Player player, String filter) {
+        String f = filter.toLowerCase(Locale.ROOT);
+        List<String> files = listFiles().stream().filter(s -> s.toLowerCase(Locale.ROOT).contains(f)).toList();
+        if (files.isEmpty()) {
+            info(player, "Keine Titel gefunden. Lege Dateien in plugins/VoiceChatMusik/" + getConfig().getString("music-folder", "music") + "/ ab.");
+            return;
+        }
+        info(player, files.size() + " Titel:");
+        files.stream().limit(40).forEach(s -> player.sendMessage(Component.text(" • " + s, NamedTextColor.GRAY)));
+        if (files.size() > 40) {
+            player.sendMessage(Component.text(" … und " + (files.size() - 40) + " weitere (Filter: /music list <text>)", NamedTextColor.DARK_GRAY));
+        }
+    }
+
+    private void help(Player player) {
+        info(player, "Musik in deiner Voice-Chat-Gruppe:");
+        for (String line : List.of(
+                "/music play <datei|link> – Titel abspielen / einreihen",
+                "/music skip | stop | pause | resume | loop",
+                "/music volume <0-200> – Lautstärke der Gruppe",
+                "/music queue | list [filter]",
+                "/music mute – Musik nur für dich aus/an")) {
+            player.sendMessage(Component.text(line, NamedTextColor.GRAY));
+        }
+    }
+
+    private static void info(Player p, String msg) {
+        p.sendMessage(Component.text("[Musik] ", NamedTextColor.GOLD).append(Component.text(msg, NamedTextColor.YELLOW)));
+    }
+
+    private static void error(Player p, String msg) {
+        p.sendMessage(Component.text("[Musik] ", NamedTextColor.GOLD).append(Component.text(msg, NamedTextColor.RED)));
+    }
+
+    // ---------- Tab-Completion ----------
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) {
+            return filter(SUBCOMMANDS, args[0]);
+        }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("play")) {
+            return filter(listFiles(), String.join(" ", List.of(args).subList(1, args.length)));
+        }
+        return new ArrayList<>();
+    }
+
+    private static List<String> filter(List<String> options, String prefix) {
+        String p = prefix.toLowerCase(Locale.ROOT);
+        return options.stream().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(p)).toList();
+    }
+}

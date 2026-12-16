@@ -1,0 +1,11 @@
+# Ordner (relativ zum Plugin-Ordner) mit den Musikdateien (.mp3, .ogg, .wav, .aiff, .au)
+music-folder: music
+
+# Darf per Link (http/https) abgespielt werden? Zusätzlich ist die Permission voicechatmusik.url nötig.
+allow-urls: true
+
+# Start-Lautstärke einer Gruppe in Prozent (0-200)
+default-volume: 100
+
+# Maximale Länge der Warteschlange pro Gruppe
+max-queue-size: 25
