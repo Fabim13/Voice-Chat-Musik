@@ -1,0 +1,157 @@
+package de.voicechatmusik;
+
+import com.sedmelluq.discord.lavaplayer.format.Pcm16AudioDataFormat;
+import com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler;
+import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
+import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
+import com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager;
+import com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter;
+import com.sedmelluq.discord.lavaplayer.source.AudioSourceManagers;
+import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
+import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
+import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
+import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason;
+import com.sedmelluq.discord.lavaplayer.track.playback.AudioFrame;
+import dev.lavalink.youtube.YoutubeAudioSourceManager;
+import org.bukkit.configuration.ConfigurationSection;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
+
+/** YouTube, SoundCloud und direkte Links über Lavaplayer. Ausgabe direkt als PCM 48 kHz mono. */
+final class LavaSupport {
+
+    private final AudioPlayerManager manager = new DefaultAudioPlayerManager();
+
+    LavaSupport(ConfigurationSection youtubeConfig, Logger log) {
+        manager.getConfiguration().setOutputFormat(new Pcm16AudioDataFormat(2, 48000, 960, false));
+
+        YoutubeAudioSourceManager youtube = new YoutubeAudioSourceManager();
+        if (youtubeConfig != null && youtubeConfig.getBoolean("oauth", false)) {
+            String token = youtubeConfig.getString("oauth-refresh-token", "");
+            if (token == null || token.isBlank()) {
+                log.warning("YouTube-OAuth aktiv: Folge den Anweisungen (Google-Login-Code) in dieser Konsole, danach den refresh token in die config.yml eintragen.");
+                youtube.useOauth2(null, false);
+            } else {
+                youtube.useOauth2(token, true);
+            }
+        }
+        manager.registerSourceManager(youtube);
+        // SoundCloud, Bandcamp, Twitch, Vimeo, HTTP-Streams … (das eingebaute YouTube-Modul ausgenommen)
+        AudioSourceManagers.registerRemoteSources(manager,
+                com.sedmelluq.discord.lavaplayer.source.youtube.YoutubeAudioSourceManager.class);
+    }
+
+    AudioSource open(String identifier) throws Exception {
+        CompletableFuture<AudioTrack> result = new CompletableFuture<>();
+        manager.loadItem(identifier, new AudioLoadResultHandler() {
+            @Override
+            public void trackLoaded(AudioTrack track) {
+                result.complete(track);
+            }
+
+            @Override
+            public void playlistLoaded(AudioPlaylist playlist) {
+                AudioTrack pick = playlist.getSelectedTrack() != null ? playlist.getSelectedTrack()
+                        : playlist.getTracks().isEmpty() ? null : playlist.getTracks().get(0);
+                if (pick == null) {
+                    result.completeExceptionally(new IllegalStateException("Die Playlist ist leer."));
+                } else {
+                    result.complete(pick);
+                }
+            }
+
+            @Override
+            public void noMatches() {
+                result.completeExceptionally(new IllegalStateException("Nichts gefunden."));
+            }
+
+            @Override
+            public void loadFailed(FriendlyException e) {
+                result.completeExceptionally(e);
+            }
+        });
+
+        AudioTrack track;
+        try {
+            track = result.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            throw new Exception(cause.getMessage() != null ? cause.getMessage() : cause.toString(), cause);
+        }
+        return new LavaSource(manager.createPlayer(), track);
+    }
+
+    void shutdown() {
+        manager.shutdown();
+    }
+
+    private static final class LavaSource implements AudioSource {
+
+        private final AudioPlayer player;
+        private final AudioTrack track;
+        private volatile boolean ended;
+        private volatile Throwable error;
+
+        LavaSource(AudioPlayer player, AudioTrack track) {
+            this.player = player;
+            this.track = track;
+            player.addListener(new AudioEventAdapter() {
+                @Override
+                public void onTrackException(AudioPlayer p, AudioTrack t, FriendlyException exception) {
+                    error = exception;
+                }
+
+                @Override
+                public void onTrackEnd(AudioPlayer p, AudioTrack t, AudioTrackEndReason reason) {
+                    ended = true;
+                }
+            });
+            player.playTrack(track);
+        }
+
+        @Override
+        public byte[] nextFrame() throws Exception {
+            AudioFrame frame = player.provide();
+            if (frame != null) {
+                return downmix(frame.getData());
+            }
+            if (ended) {
+                if (error != null) {
+                    throw new Exception(error.getMessage() != null ? error.getMessage() : error.toString());
+                }
+                return null;
+            }
+            return EMPTY;
+        }
+
+        /** Stereo (L/R interleaved, 16 Bit LE) -> Mono, wie es der Voice Chat braucht. */
+        private static byte[] downmix(byte[] stereo) {
+            int frames = stereo.length / 4;
+            byte[] mono = new byte[frames * 2];
+            for (int i = 0; i < frames; i++) {
+                int l = (short) ((stereo[i * 4] & 0xFF) | (stereo[i * 4 + 1] << 8));
+                int r = (short) ((stereo[i * 4 + 2] & 0xFF) | (stereo[i * 4 + 3] << 8));
+                int m = (l + r) / 2;
+                mono[i * 2] = (byte) m;
+                mono[i * 2 + 1] = (byte) (m >> 8);
+            }
+            return mono;
+        }
+
+        @Override
+        public String title() {
+            String author = track.getInfo().author;
+            String title = track.getInfo().title;
+            return author == null || author.isBlank() || "Unknown artist".equalsIgnoreCase(author)
+                    ? title : author + " – " + title;
+        }
+
+        @Override
+        public void close() {
+            player.destroy();
+        }
+    }
+}

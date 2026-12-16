@@ -53,7 +53,7 @@ final class MusicManager {
 
     MusicSession getOrCreate(Player player, Group group) {
         return sessions.computeIfAbsent(group.getId(), id -> {
-            MusicSession session = new MusicSession(plugin, api, id, group.getName(),
+            MusicSession session = new MusicSession(plugin, plugin.lava(), api, id, group.getName(),
                     plugin.getConfig().getInt("default-volume", 100));
             session.start();
             return session;

@@ -11,7 +11,6 @@ import javax.sound.sampled.AudioSystem;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URLConnection;
 import java.nio.file.Files;
 import java.util.Locale;
 
@@ -29,23 +28,10 @@ final class AudioSources {
     private AudioSources() {
     }
 
-    static AudioInputStream open(Track track) throws Exception {
-        InputStream in;
-        String name;
-        if (track.file() != null) {
-            in = new BufferedInputStream(Files.newInputStream(track.file()), 1 << 16);
-            name = track.file().getFileName().toString();
-        } else {
-            URLConnection con = track.url().toURL().openConnection();
-            con.setConnectTimeout(10_000);
-            con.setReadTimeout(15_000);
-            con.setRequestProperty("User-Agent", "VoiceChatMusik");
-            in = new BufferedInputStream(con.getInputStream(), 1 << 18);
-            name = track.url().getPath() == null ? "" : track.url().getPath();
-        }
-        String ext = extension(name);
+    static AudioSource openFile(Track track) throws Exception {
+        InputStream in = new BufferedInputStream(Files.newInputStream(track.file()), 1 << 16);
         try {
-            return decode(in, ext);
+            return new PcmSource(decode(in, extension(track.file().getFileName().toString())));
         } catch (Exception | Error e) {
             try {
                 in.close();

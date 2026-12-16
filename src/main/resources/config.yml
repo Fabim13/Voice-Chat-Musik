@@ -1,7 +1,7 @@
 # Ordner (relativ zum Plugin-Ordner) mit den Musikdateien (.mp3, .ogg, .wav, .aiff, .au)
 music-folder: music
 
-# Darf per Link (http/https) abgespielt werden? Zusätzlich ist die Permission voicechatmusik.url nötig.
+# Dürfen Links (YouTube, SoundCloud, direkte Audio-Links) und ytsearch:/scsearch: genutzt werden? Zusätzlich ist die Permission voicechatmusik.url nötig.
 allow-urls: true
 
 # Start-Lautstärke einer Gruppe in Prozent (0-200)
@@ -9,3 +9,10 @@ default-volume: 100
 
 # Maximale Länge der Warteschlange pro Gruppe
 max-queue-size: 25
+
+# YouTube blockiert Server-IPs teilweise ("Sign in to confirm you're not a bot").
+# Abhilfe: oauth auf true setzen, Server starten, den Google-Login-Code aus der Konsole bestätigen
+# (am besten mit einem Wegwerf-Google-Konto!) und den ausgegebenen refresh token hier eintragen.
+youtube:
+  oauth: false
+  oauth-refresh-token: ""

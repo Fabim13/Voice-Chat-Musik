@@ -8,7 +8,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Player;
 
-import javax.sound.sampled.AudioInputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -32,6 +31,7 @@ final class MusicSession implements Runnable {
     private static final long FRAME_NANOS = 20_000_000L;
 
     private final MusikPlugin plugin;
+    private final LavaSupport lava;
     private final VoicechatServerApi api;
     private final UUID groupId;
     private final String groupName;
@@ -42,15 +42,17 @@ final class MusicSession implements Runnable {
     private final Map<UUID, AudioChannel> channels = new ConcurrentHashMap<>();
 
     private volatile Track current;
-    private volatile AudioInputStream stream;
+    private volatile AudioSource source;
+    private volatile String currentTitle;
     private volatile boolean running = true;
     private volatile boolean paused;
     private volatile boolean loop;
     private volatile boolean skipRequested;
     private volatile float volume;
 
-    MusicSession(MusikPlugin plugin, VoicechatServerApi api, UUID groupId, String groupName, int volumePercent) {
+    MusicSession(MusikPlugin plugin, LavaSupport lava, VoicechatServerApi api, UUID groupId, String groupName, int volumePercent) {
         this.plugin = plugin;
+        this.lava = lava;
         this.api = api;
         this.groupId = groupId;
         this.groupName = groupName;
@@ -117,6 +119,11 @@ final class MusicSession implements Runnable {
         return current;
     }
 
+    String currentTitle() {
+        String t = currentTitle;
+        return t != null ? t : current != null ? current.title() : null;
+    }
+
     List<Track> queued() {
         return new ArrayList<>(queue);
     }
@@ -153,13 +160,12 @@ final class MusicSession implements Runnable {
 
     @Override
     public void run() {
-        byte[] buf = new byte[FRAME_BYTES];
         short[] samples = new short[FRAME_SAMPLES];
         long next = System.nanoTime();
 
         try {
             while (running) {
-                if (stream == null && !openNext()) {
+                if (source == null && !openNext()) {
                     sleepMillis(100);
                     next = System.nanoTime();
                     continue;
@@ -171,50 +177,52 @@ final class MusicSession implements Runnable {
                 }
                 if (skipRequested) {
                     skipRequested = false;
-                    closeStream();
+                    closeSource();
                     current = null;
                     continue;
                 }
 
-                int read;
+                byte[] frame;
                 try {
-                    read = stream.readNBytes(buf, 0, FRAME_BYTES);
+                    frame = source.nextFrame();
                 } catch (Exception e) {
-                    notifyMembers(Component.text("Fehler beim Lesen von „" + current.title() + "“: " + e.getMessage(),
+                    notifyMembers(Component.text("Fehler bei „" + currentTitle() + "“: " + e.getMessage(),
                             NamedTextColor.RED));
-                    closeStream();
+                    closeSource();
                     current = null;
                     continue;
                 }
-                if (read <= 0) {
+                if (currentTitle == null) {
+                    currentTitle = source.title();
+                }
+                if (frame == null) {
                     Track finished = current;
-                    closeStream();
+                    closeSource();
                     current = null;
                     if (loop && finished != null) {
                         queue.addLast(finished);
                     }
                     continue;
                 }
-                if (read < FRAME_BYTES) {
-                    java.util.Arrays.fill(buf, read, FRAME_BYTES, (byte) 0);
-                }
 
-                ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
-                float vol = volume;
-                if (vol != 1f) {
-                    for (int i = 0; i < samples.length; i++) {
-                        int v = Math.round(samples[i] * vol);
-                        samples[i] = (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, v));
+                if (frame.length >= 2) {
+                    int n = Math.min(FRAME_SAMPLES, frame.length / 2);
+                    ByteBuffer.wrap(frame).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples, 0, n);
+                    java.util.Arrays.fill(samples, n, FRAME_SAMPLES, (short) 0);
+                    float vol = volume;
+                    if (vol != 1f) {
+                        for (int i = 0; i < samples.length; i++) {
+                            int v = Math.round(samples[i] * vol);
+                            samples[i] = (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, v));
+                        }
+                    }
+                    if (!channels.isEmpty()) {
+                        byte[] opus = encoder.encode(samples);
+                        for (AudioChannel channel : channels.values()) {
+                            channel.send(opus);
+                        }
                     }
                 }
-
-                if (!channels.isEmpty()) {
-                    byte[] opus = encoder.encode(samples);
-                    for (AudioChannel channel : channels.values()) {
-                        channel.send(opus);
-                    }
-                }
-
                 next += FRAME_NANOS;
                 long wait = next - System.nanoTime();
                 if (wait > 0) {
@@ -224,7 +232,7 @@ final class MusicSession implements Runnable {
                 }
             }
         } finally {
-            closeStream();
+            closeSource();
             encoder.close();
             for (AudioChannel channel : channels.values()) {
                 channel.flush();
@@ -240,28 +248,28 @@ final class MusicSession implements Runnable {
             return false;
         }
         current = track;
+        currentTitle = null;
         try {
-            stream = AudioSources.open(track);
+            source = track.file() != null ? AudioSources.openFile(track) : lava.open(track.identifier());
+            currentTitle = source.title();
             notifyMembers(Component.text("♪ Spielt jetzt: ", NamedTextColor.GREEN)
-                    .append(Component.text(track.title(), NamedTextColor.WHITE)));
+                    .append(Component.text(currentTitle(), NamedTextColor.WHITE)));
             return true;
         } catch (Exception e) {
             current = null;
             notifyMembers(Component.text("„" + track.title() + "“ konnte nicht geladen werden: "
-                    + e.getClass().getSimpleName() + (e.getMessage() != null ? " – " + e.getMessage() : ""),
+                    + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()),
                     NamedTextColor.RED));
             return false;
         }
     }
 
-    private void closeStream() {
-        AudioInputStream s = stream;
-        stream = null;
+    private void closeSource() {
+        AudioSource s = source;
+        source = null;
+        currentTitle = null;
         if (s != null) {
-            try {
-                s.close();
-            } catch (Exception ignored) {
-            }
+            s.close();
         }
     }
 

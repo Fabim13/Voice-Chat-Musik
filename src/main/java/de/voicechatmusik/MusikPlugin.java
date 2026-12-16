@@ -12,7 +12,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -26,6 +25,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             "play", "skip", "stop", "pause", "resume", "loop", "volume", "queue", "list", "mute", "help");
 
     private MusicManager manager;
+    private LavaSupport lava;
     private Path musicDir;
 
     @Override
@@ -38,6 +38,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             getLogger().warning("Musik-Ordner konnte nicht angelegt werden: " + e.getMessage());
         }
 
+        lava = new LavaSupport(getConfig().getConfigurationSection("youtube"), getLogger());
         manager = new MusicManager(this);
 
         BukkitVoicechatService service = getServer().getServicesManager().load(BukkitVoicechatService.class);
@@ -58,6 +59,13 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
         if (manager != null) {
             manager.shutdown();
         }
+        if (lava != null) {
+            lava.shutdown();
+        }
+    }
+
+    LavaSupport lava() {
+        return lava;
     }
 
     // ---------- Befehle ----------
@@ -167,7 +175,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             }
             case "queue" -> {
                 Track current = session.current();
-                info(player, "Läuft: " + (current == null ? "–" : current.title()) + (session.isPaused() ? " (pausiert)" : ""));
+                info(player, "Läuft: " + (current == null ? "–" : session.currentTitle()) + (session.isPaused() ? " (pausiert)" : ""));
                 List<Track> queued = session.queued();
                 for (int i = 0; i < queued.size(); i++) {
                     player.sendMessage(Component.text((i + 1) + ". " + queued.get(i).title(), NamedTextColor.GRAY));
@@ -180,17 +188,15 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
 
     /** Wandelt die Eingabe in einen Titel um; sendet selbst die Fehlermeldung und gibt dann null zurück. */
     private Track resolve(Player player, String input) {
-        if (input.regionMatches(true, 0, "http://", 0, 7) || input.regionMatches(true, 0, "https://", 0, 8)) {
+        String lower = input.toLowerCase(Locale.ROOT);
+        boolean link = lower.startsWith("http://") || lower.startsWith("https://");
+        boolean search = lower.startsWith("ytsearch:") || lower.startsWith("scsearch:");
+        if (link || search) {
             if (!getConfig().getBoolean("allow-urls", true) || !player.hasPermission("voicechatmusik.url")) {
                 error(player, "Links sind auf diesem Server nicht erlaubt.");
                 return null;
             }
-            try {
-                return Track.ofUrl(URI.create(input));
-            } catch (IllegalArgumentException e) {
-                error(player, "Ungültiger Link.");
-                return null;
-            }
+            return Track.ofIdentifier(input);
         }
 
         Path file = musicDir.resolve(input).normalize();
@@ -234,7 +240,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
     private void help(Player player) {
         info(player, "Musik in deiner Voice-Chat-Gruppe:");
         for (String line : List.of(
-                "/music play <datei|link> – Titel abspielen / einreihen",
+                "/music play <datei|link|ytsearch:begriff|scsearch:begriff> – Titel abspielen / einreihen",
                 "/music skip | stop | pause | resume | loop",
                 "/music volume <0-200> – Lautstärke der Gruppe",
                 "/music queue | list [filter]",

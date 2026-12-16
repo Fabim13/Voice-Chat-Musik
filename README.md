@@ -16,7 +16,8 @@ Im Voice-Chat-Menü gibt es eine eigene Lautstärke-Kategorie **„Musik"**.
 ## Befehle (`/music`, `/musik`, `/vcm`)
 | Befehl | Wirkung |
 |---|---|
-| `play <datei\|link>` | Titel abspielen / in die Warteschlange |
+| `play <datei\|link>` | Datei oder Link (YouTube, SoundCloud, direkte Audio-URL) abspielen / einreihen |
+| `play ytsearch:<text>` / `scsearch:<text>` | Auf YouTube bzw. SoundCloud suchen und den ersten Treffer spielen |
 | `skip`, `stop`, `pause`, `resume`, `loop` | Steuerung (für die ganze Gruppe) |
 | `volume <0-200>` | Lautstärke der Gruppe |
 | `queue`, `list [filter]` | Warteschlange / verfügbare Dateien |
@@ -24,6 +25,13 @@ Im Voice-Chat-Menü gibt es eine eigene Lautstärke-Kategorie **„Musik"**.
 
 ## Permissions
 - `voicechatmusik.use` (Standard: alle) – Befehle nutzen
-- `voicechatmusik.url` (Standard: OP) – direkte http(s)-Links abspielen (mp3/ogg/wav-Dateilinks, keine YouTube-Links)
+- `voicechatmusik.url` (Standard: OP) – Links und `ytsearch:`/`scsearch:` nutzen (YouTube, SoundCloud, Bandcamp, Twitch, Vimeo, direkte Audio-Links). Bei Playlist-Links wird nur ein Titel gespielt.
 
 Wenn die letzte Person die Gruppe verlässt, endet die Sitzung automatisch.
+
+## YouTube-Hinweis
+YouTube sperrt Rechenzentrums-IPs häufig („Sign in to confirm you're not a bot"). Hilft das nicht,
+in `config.yml` `youtube.oauth: true` setzen, Server starten, den Google-Login-Code aus der Konsole
+bestätigen (am besten mit einem Wegwerf-Konto) und den ausgegebenen refresh token in
+`youtube.oauth-refresh-token` eintragen. Wiedergabe läuft über [Lavaplayer](https://github.com/lavalink-devs/lavaplayer)
+und das [youtube-source](https://github.com/lavalink-devs/youtube-source)-Modul; bei YouTube-Änderungen hilft ein Update der Version in der `pom.xml`.
