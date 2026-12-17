@@ -206,4 +206,15 @@ class WebShareServerTest {
             tls.stop();
         }
     }
+
+    @Test
+    void numberedBlocksAreAcceptedInAnyOrder() throws Exception {
+        LiveStream s = create("A", "G");
+        String audio = "/s/" + s.token() + "/audio";
+        assertEquals(204, post(audio + "?seq=1", new byte[9600]).statusCode());
+        assertEquals(204, post(audio + "?seq=0", new byte[9600]).statusCode());
+        assertEquals(19200, s.bufferedBytes(), "beide Blöcke sind angekommen und eingereiht");
+        assertEquals(400, post(audio + "?seq=abc", new byte[9600]).statusCode());
+        assertEquals(1, connects.get());
+    }
 }

@@ -32,6 +32,9 @@ final class LiveStream {
     private boolean connected;
     private boolean ended;
     private long droppedBytes;
+    private long nextSeq = 0;                                    // nächster erwarteter Block (die Seite zählt ab 0)
+    private final java.util.TreeMap<Long, byte[]> pending = new java.util.TreeMap<>();
+    private static final int MAX_PENDING = 8;                    // so viele Lücken-Blöcke abwarten, dann Lücke überspringen
 
     LiveStream(String token, UUID playerId, String playerName, UUID groupId, String groupName, MusicSession session) {
         this.token = token;
@@ -101,6 +104,32 @@ final class LiveStream {
 
     synchronized int bufferedBytes() {
         return size;
+    }
+
+    /**
+     * Nimmt einen nummerierten Block entgegen. Der Browser sendet mehrere Blöcke parallel, deshalb können sie
+     * vertauscht ankommen; hier werden sie in die richtige Reihenfolge gebracht. Verspätete Blöcke einer
+     * übersprungenen Lücke werden verworfen.
+     */
+    synchronized void push(long seq, byte[] data) {
+        if (ended) {
+            return;
+        }
+        if (seq < nextSeq) {
+            return; // zu spät (Lücke wurde schon übersprungen)
+        }
+        pending.put(seq, data);
+        while (!pending.isEmpty()) {
+            byte[] next = pending.remove(nextSeq);
+            if (next != null) {
+                push(next);
+                nextSeq++;
+            } else if (pending.size() > MAX_PENDING) {
+                nextSeq = pending.firstKey(); // Block ging verloren: weitermachen statt ewig zu warten
+            } else {
+                break;
+            }
+        }
     }
 
     /** Schreibt PCM in den Puffer; bei Überlauf werden die ältesten Daten verworfen (geringe Latenz vor Vollständigkeit). */

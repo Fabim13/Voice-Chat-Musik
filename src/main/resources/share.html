@@ -42,6 +42,7 @@
     <p><button id="devload">Geräte laden</button></p>
     <p id="devrow" hidden><select id="devsel" style="max-width:100%;padding:.4rem"></select> <button id="devgo">Dieses Gerät übertragen</button></p>
   </details>
+  <p style="color:#8a909c;font-size:.85rem">Tipp: Teile am besten nur den <b>Tab</b> mit der Musik. Beim ganzen Bildschirm (Systemton) wird alles aus Minecraft mit übertragen, also auch die Stimmen der Gruppe. Du selbst bekommst die Übertragung nicht zurückgespielt.</p>
   <p style="color:#8a909c;font-size:.85rem">Lass diesen Tab offen (er darf im Hintergrund laufen). Mit <code>/music skip</code> oder <code>/music stop</code> im Spiel kann die Gruppe die Übertragung beenden.</p>
 </main>
 <script>
@@ -50,7 +51,7 @@
   const $ = id => document.getElementById(id);
   const startBtn = $('start'), stopBtn = $('stop'), status = $('status'), level = $('level');
   const isFirefox = /firefox/i.test(navigator.userAgent);
-  let running = false, ctx = null, stream = null, queue = [], sending = false, failures = 0;
+  let running = false, ctx = null, stream = null, queue = [], failures = 0;
 
   if (isFirefox) { // Firefox kann keinen Bildschirm-/Tab-Ton teilen: gleich den passenden Weg zeigen
     $('ffnote').hidden = false;
@@ -74,23 +75,31 @@
     say(message, cls);
   }
 
-  async function pump() {
-    if (sending) return;
-    sending = true;
-    while (queue.length && running) {
-      const block = queue.shift();
+  // Mehrere Blöcke gleichzeitig senden (nummeriert), damit eine höhere Ping-Zeit den Strom nicht ausbremst.
+  const MAX_INFLIGHT = 6;
+  let seq = 0, inflight = 0;
+
+  async function sendBlock(item) {
+    for (let attempt = 0; attempt < 3 && running; attempt++) {
       try {
-        const r = await fetch(base + '/audio', { method: 'POST', body: block, cache: 'no-store',
+        const r = await fetch(base + '/audio?seq=' + item.seq, { method: 'POST', body: item.block, cache: 'no-store',
           headers: { 'Content-Type': 'application/octet-stream' } });
-        if (r.status === 204) { failures = 0; say('Ton wird an die Gruppe übertragen …', 'ok'); continue; }
-        if (r.status === 403) { finish(await r.text(), 'err'); break; }
-        if (r.status === 404 || r.status === 410) { finish('Die Übertragung wurde beendet.', ''); break; }
+        if (r.status === 204) { failures = 0; say('Ton wird an die Gruppe übertragen …', 'ok'); return; }
+        if (r.status === 403) { finish(await r.text(), 'err'); return; }
+        if (r.status === 404 || r.status === 410) { finish('Die Übertragung wurde beendet.', ''); return; }
         throw new Error('HTTP ' + r.status);
       } catch (e) {
-        if (++failures > 5) { finish('Verbindung zum Server verloren.', 'err'); break; }
+        if (attempt === 2 && ++failures > 3) { finish('Verbindung zum Server verloren.', 'err'); }
       }
     }
-    sending = false;
+  }
+
+  function pump() {
+    while (running && queue.length && inflight < MAX_INFLIGHT) {
+      const item = queue.shift();
+      inflight++;
+      sendBlock(item).finally(() => { inflight--; pump(); });
+    }
   }
 
   // Mono-Downmix + Umrechnung auf 48 kHz (lineare Interpolation), damit jede Gerätefrequenz und jeder Browser funktioniert.
@@ -149,11 +158,11 @@
     const node = new AudioWorkletNode(ctx, 'p', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
     const mute = ctx.createGain(); mute.gain.value = 0;
     src.connect(node); node.connect(mute); mute.connect(ctx.destination);
-    running = true; failures = 0;
+    running = true; failures = 0; seq = 0; inflight = 0;
     node.port.onmessage = e => {
       level.style.width = Math.min(100, Math.round(Math.sqrt(e.data.peak) * 100)) + '%';
       if (!running) return;
-      queue.push(e.data.pcm);
+      queue.push({ seq: seq++, block: e.data.pcm });
       if (queue.length > 30) queue.shift(); // Netz zu langsam: alte Blöcke verwerfen, Latenz klein halten
       pump();
     };
