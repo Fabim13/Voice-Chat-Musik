@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ton in den Voice Chat teilen</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#15171c; color:#e8eaed; margin:0; display:grid; place-items:center; min-height:100vh; }
+  main { max-width: 34rem; padding: 2rem; }
+  h1 { font-size: 1.4rem; margin-top:0; }
+  button { font-size:1.05rem; padding:.7rem 1.4rem; border:0; border-radius:.5rem; cursor:pointer; background:#3b82f6; color:#fff; }
+  button.stop { background:#dc2626; }
+  button:disabled { opacity:.5; cursor:default; }
+  .meter { height:.7rem; background:#2a2d35; border-radius:.35rem; overflow:hidden; margin:1rem 0 .4rem; }
+  .meter > div { height:100%; width:0; background:#22c55e; transition: width .08s linear; }
+  #status { min-height:1.5rem; }
+  .err { color:#f87171; } .ok { color:#4ade80; }
+  ol { padding-left:1.2rem; color:#aeb4bf; } code { background:#2a2d35; padding:.1rem .35rem; border-radius:.25rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎵 Ton in den Voice Chat teilen</h1>
+  <p>Hallo <b>{{PLAYER}}</b>! Alles, was du hier teilst, hört die Voice-Chat-Gruppe <b>{{GROUP}}</b>.</p>
+  <ol>
+    <li>Klicke auf „Ton teilen“.</li>
+    <li>Wähle <b>Chrome-Tab</b> (nur dieser Tab, z. B. YouTube/Spotify Web) oder <b>Gesamter Bildschirm</b> (kompletter Windows-Sound).</li>
+    <li>Aktiviere unten im Fenster <b>„Tab-Audio teilen“</b> bzw. <b>„Systemaudio teilen“</b>.</li>
+  </ol>
+  <p><button id="start">Ton teilen</button> <button id="stop" class="stop" hidden>Beenden</button></p>
+  <div class="meter"><div id="level"></div></div>
+  <div id="status"></div>
+  <p style="color:#8a909c;font-size:.85rem">Lass diesen Tab offen (er darf im Hintergrund laufen). Funktioniert in Chrome und Edge auf dem PC.
+  Mit <code>/music skip</code> oder <code>/music stop</code> im Spiel kann die Gruppe die Übertragung beenden.</p>
+</main>
+<script>
+(() => {
+  const base = location.pathname.replace(/\/+$/, '');
+  const $ = id => document.getElementById(id);
+  const startBtn = $('start'), stopBtn = $('stop'), status = $('status'), level = $('level');
+  let running = false, ctx = null, stream = null, queue = [], sending = false, failures = 0;
+
+  function say(text, cls) { status.textContent = text; status.className = cls || ''; }
+
+  function finish(message, cls) {
+    running = false;
+    queue = [];
+    try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    try { ctx && ctx.close(); } catch (e) {}
+    ctx = null; stream = null;
+    level.style.width = '0';
+    startBtn.hidden = false; startBtn.disabled = false; stopBtn.hidden = true;
+    say(message, cls);
+  }
+
+  async function pump() {
+    if (sending) return;
+    sending = true;
+    while (queue.length && running) {
+      const block = queue.shift();
+      try {
+        const r = await fetch(base + '/audio', { method: 'POST', body: block, cache: 'no-store',
+          headers: { 'Content-Type': 'application/octet-stream' } });
+        if (r.status === 204) { failures = 0; say('Ton wird an die Gruppe übertragen …', 'ok'); continue; }
+        if (r.status === 403) { finish(await r.text(), 'err'); break; }
+        if (r.status === 404 || r.status === 410) { finish('Die Übertragung wurde beendet.', ''); break; }
+        throw new Error('HTTP ' + r.status);
+      } catch (e) {
+        if (++failures > 5) { finish('Verbindung zum Server verloren.', 'err'); break; }
+      }
+    }
+    sending = false;
+  }
+
+  const workletCode = `
+    class P extends AudioWorkletProcessor {
+      constructor() { super(); this.buf = new Int16Array(4800); this.n = 0; }
+      push(v) {
+        this.buf[this.n++] = v;
+        if (this.n === 4800) {
+          let peak = 0;
+          for (let i = 0; i < 4800; i++) peak = Math.max(peak, Math.abs(this.buf[i]));
+          this.port.postMessage({ pcm: this.buf.buffer.slice(0), peak: peak / 32768 });
+          this.n = 0;
+        }
+      }
+      process(inputs) {
+        const inp = inputs[0];
+        if (!inp || !inp.length) { for (let i = 0; i < 128; i++) this.push(0); return true; }
+        const ch = inp.length, len = inp[0].length;
+        for (let i = 0; i < len; i++) {
+          let s = 0;
+          for (let c = 0; c < ch; c++) s += inp[c][i];
+          s /= ch;
+          s = s > 1 ? 1 : s < -1 ? -1 : s;
+          this.push(Math.round(s < 0 ? s * 32768 : s * 32767));
+        }
+        return true;
+      }
+    }
+    registerProcessor('p', P);`;
+
+  startBtn.onclick = async () => {
+    startBtn.disabled = true;
+    say('Warte auf Auswahl …');
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        throw new Error('Dieser Browser kann keinen Ton teilen. Bitte Chrome oder Edge am PC nutzen (und die Seite über https öffnen).');
+      }
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: 1, width: 320, height: 180 },
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 },
+        systemAudio: 'include'
+      });
+      const audio = stream.getAudioTracks();
+      if (!audio.length) {
+        stream.getTracks().forEach(t => t.stop()); stream = null;
+        throw new Error('Kein Ton ausgewählt. Aktiviere im Auswahlfenster „Tab-Audio teilen“ bzw. „Systemaudio teilen“.');
+      }
+      ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+      const url = URL.createObjectURL(new Blob([workletCode], { type: 'text/javascript' }));
+      await ctx.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      const src = ctx.createMediaStreamSource(new MediaStream([audio[0]]));
+      const node = new AudioWorkletNode(ctx, 'p', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      const mute = ctx.createGain(); mute.gain.value = 0;
+      src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+      running = true; failures = 0;
+      node.port.onmessage = e => {
+        level.style.width = Math.min(100, Math.round(Math.sqrt(e.data.peak) * 100)) + '%';
+        if (!running) return;
+        queue.push(e.data.pcm);
+        if (queue.length > 30) queue.shift(); // Netz zu langsam: alte Blöcke verwerfen, Latenz klein halten
+        pump();
+      };
+      audio[0].onended = () => { fetch(base + '/stop', { method: 'POST', keepalive: true }).catch(() => {}); finish('Freigabe beendet.', ''); };
+      stopBtn.hidden = false; startBtn.hidden = true;
+      say('Verbinde …');
+    } catch (e) {
+      finish(e && e.name === 'NotAllowedError' ? 'Abgebrochen.' : (e && e.message || String(e)), 'err');
+    }
+  };
+
+  stopBtn.onclick = () => {
+    fetch(base + '/stop', { method: 'POST', keepalive: true }).catch(() => {});
+    finish('Übertragung beendet.', '');
+  };
+  addEventListener('pagehide', () => { if (running) navigator.sendBeacon(base + '/stop'); });
+})();
+</script>
+</body>
+</html>

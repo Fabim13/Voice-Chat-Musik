@@ -1,0 +1,37 @@
+# Ordner (relativ zum Plugin-Ordner) mit den Musikdateien (.mp3, .ogg, .wav, .aiff, .au)
+music-folder: music
+
+# Dürfen Links (YouTube, SoundCloud, direkte Audio-Links) und ytsearch:/scsearch: genutzt werden? Zusätzlich ist die Permission voicechatmusik.url nötig.
+allow-urls: true
+
+# Start-Lautstärke einer Gruppe in Prozent (0-200)
+default-volume: 100
+
+# Maximale Länge der Warteschlange pro Gruppe
+max-queue-size: 25   # bei Playlists werden nur so viele Titel eingereiht
+
+# YouTube blockiert Server-IPs teilweise ("Sign in to confirm you're not a bot").
+# Abhilfe: oauth auf true setzen, Server starten, den Google-Login-Code aus der Konsole bestätigen
+# (am besten mit einem Wegwerf-Google-Konto!) und den ausgegebenen refresh token hier eintragen.
+youtube:
+  oauth: false
+  oauth-refresh-token: ""
+
+# Links auf localhost/LAN/Link-Local-Adressen erlauben? (Sicherheitsrisiko, nur für Tests)
+allow-private-hosts: false
+
+# Live-Übertragung aus dem Browser (/music share): jemand teilt den Windows-Sound seines PCs, die Gruppe hört ihn live.
+# Nichts muss installiert oder eingerichtet werden: Das Plugin erzeugt selbst ein HTTPS-Zertifikat und baut den Link aus der
+# Adresse, mit der sich der Spieler verbunden hat. Nur der TCP-Port muss von außen erreichbar sein.
+# (Beim allerersten Öffnen zeigt der Browser einmal eine Zertifikatswarnung: „Erweitert“ → „Weiter“.)
+webshare:
+  enabled: true
+  bind: 0.0.0.0
+  port: 8780
+  # auto = selbst erzeugtes Zertifikat (Standard); off = reines HTTP, wenn ein Reverse-Proxy das HTTPS übernimmt
+  tls: auto
+  # Optional: feste öffentliche Adresse für die Links, z. B. https://musik.example.com (sonst automatisch)
+  public-url: ""
+  # Optional: eigenes Zertifikat (PKCS12-Datei im Plugin-Ordner) statt des automatisch erzeugten
+  ssl-keystore: ""
+  ssl-keystore-password: ""
