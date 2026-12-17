@@ -21,13 +21,17 @@ youtube:
 allow-private-hosts: false
 
 # Live-Übertragung aus dem Browser (/music share): jemand teilt den Windows-Sound seines PCs, die Gruppe hört ihn live.
-# Nichts muss installiert werden, aber der Server braucht einen erreichbaren Webport und der Browser verlangt https.
+# Nichts muss installiert oder eingerichtet werden: Das Plugin erzeugt selbst ein HTTPS-Zertifikat und baut den Link aus der
+# Adresse, mit der sich der Spieler verbunden hat. Nur der TCP-Port muss von außen erreichbar sein.
+# (Beim allerersten Öffnen zeigt der Browser einmal eine Zertifikatswarnung: „Erweitert“ → „Weiter“.)
 webshare:
-  enabled: false
+  enabled: true
   bind: 0.0.0.0
   port: 8780
-  # Öffentliche Adresse, unter der der Port erreichbar ist, z. B. https://musik.example.com (Reverse-Proxy mit TLS)
+  # auto = selbst erzeugtes Zertifikat (Standard); off = reines HTTP, wenn ein Reverse-Proxy das HTTPS übernimmt
+  tls: auto
+  # Optional: feste öffentliche Adresse für die Links, z. B. https://musik.example.com (sonst automatisch)
   public-url: ""
-  # Alternativ: eingebautes TLS mit PKCS12-Datei (relativ zum Plugin-Ordner)
+  # Optional: eigenes Zertifikat (PKCS12-Datei im Plugin-Ordner) statt des automatisch erzeugten
   ssl-keystore: ""
   ssl-keystore-password: ""

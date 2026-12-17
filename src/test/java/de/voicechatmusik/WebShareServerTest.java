@@ -12,6 +12,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.cert.X509Certificate;
 import java.util.UUID;
@@ -158,6 +159,49 @@ class WebShareServerTest {
             HttpResponse<String> r = https.send(HttpRequest.newBuilder(URI.create("https://127.0.0.1:" + tls.port() + "/s/" + s.token())).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, r.statusCode());
+        } finally {
+            tls.stop();
+        }
+    }
+
+    @Test
+    void selfSignedCertIsGeneratedReusedAndServesTls(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("webshare-selfsigned.p12");
+        SSLContext first = SelfSignedCert.loadOrCreate(file);
+        assertTrue(Files.size(file) > 0);
+        byte[] bytes = Files.readAllBytes(file);
+        SelfSignedCert.loadOrCreate(file);
+        assertArrayEquals(bytes, Files.readAllBytes(file), "bestehendes Zertifikat wird wiederverwendet (stabile Browser-Ausnahme)");
+
+        java.security.KeyStore ks = java.security.KeyStore.getInstance("PKCS12");
+        try (var in = Files.newInputStream(file)) {
+            ks.load(in, "voicechatmusik".toCharArray());
+        }
+        X509Certificate cert = (X509Certificate) ks.getCertificate("webshare");
+        cert.checkValidity();
+        assertTrue(cert.getNotAfter().getTime() - System.currentTimeMillis() > 3000L * 24 * 3600 * 1000);
+        assertEquals(3, cert.getVersion());
+        assertEquals("SHA256withECDSA", cert.getSigAlgName());
+        assertTrue(cert.getSubjectAlternativeNames().stream().anyMatch(e -> "localhost".equals(e.get(1))));
+        assertEquals(-1, cert.getBasicConstraints(), "kein CA-Zertifikat");
+        assertTrue(cert.getExtendedKeyUsage().contains("1.3.6.1.5.5.7.3.1"));
+
+        WebShareServer tls = new WebShareServer("127.0.0.1", 0, first, s -> null);
+        tls.start();
+        try {
+            SSLContext trustAll = SSLContext.getInstance("TLS");
+            trustAll.init(null, new TrustManager[]{new X509TrustManager() {
+                public void checkClientTrusted(X509Certificate[] c, String a) { }
+                public void checkServerTrusted(X509Certificate[] c, String a) { }
+                public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            }}, null);
+            LiveStream s = tls.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
+            for (String host : new String[]{"127.0.0.1", "localhost"}) { // mit und ohne SNI
+                HttpClient https = HttpClient.newBuilder().sslContext(trustAll).build();
+                HttpResponse<String> r = https.send(HttpRequest.newBuilder(URI.create("https://" + host + ":" + tls.port() + "/s/" + s.token())).build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, r.statusCode(), host);
+            }
         } finally {
             tls.stop();
         }

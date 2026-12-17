@@ -28,7 +28,7 @@ Im Voice-Chat-Menü gibt es eine eigene Lautstärke-Kategorie **„Musik"**.
 
 ## Permissions
 - `voicechatmusik.use` (Standard: alle) – Befehle nutzen
-- `voicechatmusik.share` (Standard: alle) – `/music share` (nur wenn `webshare.enabled: true`)
+- `voicechatmusik.share` (Standard: alle) – `/music share`
 - `voicechatmusik.admin` (Standard: OP) – `/music reload` und `/music selftest`
 - `voicechatmusik.url` (Standard: OP) – Links und `ytsearch:`/`scsearch:` nutzen (YouTube, SoundCloud, Bandcamp, Vimeo, direkte Audio-Links). Playlist-Links reihen alle Titel ein (bis `max-queue-size`); ein Link mit `&list=` plus gewähltem Video (`watch?v=…&list=…`) spielt nur dieses Video.
 
@@ -41,14 +41,14 @@ oder einen **Chrome-Tab** (+ „Tab-Audio teilen“). Der Browser schickt den To
 an die Voice-Chat-Gruppe (unterbricht den laufenden Titel; danach geht die Warteschlange weiter). `/music skip|stop` oder
 „Beenden“ auf der Seite beendet die Übertragung. Verzögerung etwa 0,5 s.
 
-Einrichtung (einmalig, standardmäßig **aus**):
-1. `config.yml`: `webshare.enabled: true`, Port freigeben (Standard `8780`/TCP).
-2. **HTTPS ist Pflicht**, weil Browser das Teilen von Ton nur über https erlauben. Zwei Wege:
-   - Reverse-Proxy mit TLS davor (z. B. Caddy: `musik.example.com { reverse_proxy localhost:8780 }`) und `webshare.public-url: "https://musik.example.com"` setzen.
-   - Oder eingebautes TLS: Zertifikat nach PKCS12 umwandeln
-     (`openssl pkcs12 -export -in fullchain.pem -inkey privkey.pem -out share.p12 -name share`), die Datei in den Plugin-Ordner legen,
-     `webshare.ssl-keystore: share.p12` und `webshare.ssl-keystore-password` setzen, `public-url` auf die https-Adresse.
-3. Server neu starten (Webserver wird beim Start gestartet).
+Einrichtung: **keine.** Die Funktion ist standardmäßig an. Das Plugin erzeugt beim ersten Start selbst ein HTTPS-Zertifikat
+(`plugins/VoiceChatMusik/webshare-selfsigned.p12`) und baut den Link automatisch aus der Adresse, mit der sich der Spieler
+verbunden hat. Du musst nur den **TCP-Port 8780** (`webshare.port`) in Firewall/Hosting-Panel freigeben.
+
+Beim allerersten Öffnen des Links zeigt der Browser einmal eine Zertifikatswarnung (selbst erzeugtes Zertifikat):
+**„Erweitert“ → „Weiter zu … (unsicher)“**. Danach funktioniert alles. Wer die Warnung nicht möchte, kann optional
+`webshare.public-url` auf eine Adresse mit echtem Zertifikat setzen (z. B. Reverse-Proxy wie Caddy mit `webshare.tls: off`)
+oder ein eigenes Zertifikat per `webshare.ssl-keystore` eintragen – das ist nicht nötig.
 
 Sicherheit: Der Link enthält ein zufälliges 256-Bit-Token, ist an Spieler **und** Gruppe gebunden, gilt 10 Minuten ungenutzt,
 wird beim nächsten `/music share` ersetzt und endet, wenn der Spieler die Gruppe verlässt. Wer den Link hat, kann in diese Gruppe

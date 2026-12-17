@@ -28,6 +28,8 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
     private LavaSupport lava;
     private WebShareServer web;
     private String webPublicUrl;
+    private String webScheme = "https";
+    private int webPort;
     private volatile Path musicDir;
 
     @Override
@@ -71,33 +73,64 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
     }
 
     private void startWebShare() {
-        if (!getConfig().getBoolean("webshare.enabled", false)) {
+        if (!getConfig().getBoolean("webshare.enabled", true)) {
             return;
         }
         try {
             int port = getConfig().getInt("webshare.port", 8780);
             String keystore = getConfig().getString("webshare.ssl-keystore", "");
+            String tls = getConfig().getString("webshare.tls", "auto");
             javax.net.ssl.SSLContext ssl = null;
+            String mode;
             if (keystore != null && !keystore.isBlank()) {
                 ssl = WebShareServer.sslContext(getDataFolder().toPath().resolve(keystore),
                         getConfig().getString("webshare.ssl-keystore-password", ""));
+                mode = "https (eigenes Zertifikat)";
+            } else if (tls.equalsIgnoreCase("off")) {
+                mode = "http (TLS übernimmt ein Reverse-Proxy)";
+            } else {
+                ssl = SelfSignedCert.loadOrCreate(getDataFolder().toPath().resolve("webshare-selfsigned.p12"));
+                mode = "https (automatisch erzeugtes Zertifikat)";
             }
             web = new WebShareServer(getConfig().getString("webshare.bind", "0.0.0.0"), port, ssl, this::onShareConnect);
             web.start();
             String url = getConfig().getString("webshare.public-url", "");
-            if (url == null || url.isBlank()) {
-                url = (ssl != null ? "https" : "http") + "://localhost:" + port;
-                getLogger().warning("webshare.public-url ist nicht gesetzt. Links zeigen auf " + url
-                        + " und funktionieren nur auf dem Server-PC selbst. Setze die öffentliche https-Adresse in der config.yml.");
-            } else if (!url.toLowerCase(Locale.ROOT).startsWith("https://") && !url.toLowerCase(Locale.ROOT).contains("://localhost")) {
-                getLogger().warning("webshare.public-url ist kein https-Link: Browser erlauben das Teilen von Ton nur über https (oder localhost).");
-            }
-            webPublicUrl = url.replaceAll("/+$", "");
-            getLogger().info("Web-Übertragung aktiv auf Port " + port + " (" + (ssl != null ? "https" : "http") + ").");
+            webPublicUrl = url == null || url.isBlank() ? null : url.replaceAll("/+$", "");
+            webScheme = ssl != null ? "https" : "http";
+            webPort = port;
+            getLogger().info("Web-Übertragung (/music share) aktiv auf Port " + port + " als " + mode
+                    + (webPublicUrl != null ? ", Links: " + webPublicUrl : ", Links aus der Server-Adresse des Spielers")
+                    + ". Port " + port + "/TCP muss erreichbar sein.");
+        } catch (java.net.BindException e) {
+            web = null;
+            getLogger().severe("Web-Übertragung: Port " + getConfig().getInt("webshare.port", 8780)
+                    + " ist belegt. Ändere webshare.port in der config.yml. (" + e.getMessage() + ")");
         } catch (Exception e) {
             web = null;
             getLogger().severe("Web-Übertragung konnte nicht gestartet werden: " + e);
         }
+    }
+
+    /** Basis-Adresse für den Link: public-url, sonst die Adresse, mit der sich der Spieler verbunden hat. */
+    private String shareBaseUrl(Player player) {
+        if (webPublicUrl != null) {
+            return webPublicUrl;
+        }
+        String host = null;
+        java.net.InetSocketAddress virtual = player.getVirtualHost();
+        if (virtual != null) {
+            host = virtual.getHostString();
+        }
+        if (host == null || host.isBlank()) {
+            host = getServer().getIp();
+        }
+        if (host == null || host.isBlank()) {
+            host = "localhost";
+        }
+        if (host.contains(":") && !host.startsWith("[")) {
+            host = "[" + host + "]"; // IPv6
+        }
+        return webScheme + "://" + host + ":" + webPort;
     }
 
     /** Läuft im HTTP-Thread beim ersten Audio-Block. Gibt null zurück (ok) oder eine Fehlermeldung für den Browser. */
@@ -210,12 +243,16 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 MusicSession session = manager.getOrCreate(player, group);
                 manager.tick();
                 LiveStream stream = web.create(player.getUniqueId(), player.getName(), group.getId(), group.getName(), session);
-                String link = webPublicUrl + "/s/" + stream.token();
+                String link = shareBaseUrl(player) + "/s/" + stream.token();
                 info(player, "Dein persönlicher Link (nicht weitergeben, gilt " + WebShareServer.UNUSED_TTL_MINUTES + " Min.):");
                 player.sendMessage(Component.text(link, NamedTextColor.AQUA)
                         .clickEvent(net.kyori.adventure.text.event.ClickEvent.openUrl(link))
                         .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("Im Browser öffnen"))));
                 player.sendMessage(Component.text("Dort „Ton teilen“ klicken und Tab bzw. Bildschirm samt Ton auswählen (Chrome/Edge).", NamedTextColor.GRAY));
+                if (webScheme.equals("https") && webPublicUrl == null) {
+                    player.sendMessage(Component.text("Hinweis: Beim ersten Mal warnt der Browser vor dem Zertifikat – das ist normal (selbst erzeugt). "
+                            + "Auf „Erweitert“ → „Weiter zu … (unsicher)“ klicken.", NamedTextColor.GRAY));
+                }
             }
             case "skip", "stop", "pause", "resume", "loop", "volume", "queue" -> {
                 MusicSession session = manager.get(group);
