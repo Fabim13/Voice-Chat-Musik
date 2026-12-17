@@ -30,14 +30,22 @@
   <p><button id="start">Ton teilen</button> <button id="stop" class="stop" hidden>Beenden</button></p>
   <div class="meter"><div id="level"></div></div>
   <div id="status"></div>
-  <p style="color:#8a909c;font-size:.85rem">Lass diesen Tab offen (er darf im Hintergrund laufen). Funktioniert in Chrome und Edge auf dem PC.
-  Mit <code>/music skip</code> oder <code>/music stop</code> im Spiel kann die Gruppe die Übertragung beenden.</p>
+  <details id="devbox" style="margin-top:1rem">
+    <summary style="cursor:pointer;color:#aeb4bf">Firefox oder kein Ton? Stattdessen ein Audiogerät teilen</summary>
+    <p style="color:#aeb4bf;font-size:.9rem">Firefox kann den Ton von Bildschirm/Tab nicht teilen (das kann nur Chrome/Edge). Als Ausweg kannst du ein Audiogerät
+      übertragen, das den Windows-Sound enthält, z. B. <b>„Stereo Mix“</b> (Windows-Soundeinstellungen → Aufnahme → Rechtsklick → „Deaktivierte Geräte anzeigen“ → aktivieren)
+      oder ein virtuelles Kabel wie „CABLE Output“. Ein normales Mikrofon überträgt natürlich nur deine Stimme.</p>
+    <p><button id="devload">Geräte laden</button></p>
+    <p id="devrow" hidden><select id="devsel" style="max-width:100%;padding:.4rem"></select> <button id="devgo">Dieses Gerät übertragen</button></p>
+  </details>
+  <p style="color:#8a909c;font-size:.85rem">Lass diesen Tab offen (er darf im Hintergrund laufen). Mit <code>/music skip</code> oder <code>/music stop</code> im Spiel kann die Gruppe die Übertragung beenden.</p>
 </main>
 <script>
 (() => {
   const base = location.pathname.replace(/\/+$/, '');
   const $ = id => document.getElementById(id);
   const startBtn = $('start'), stopBtn = $('stop'), status = $('status'), level = $('level');
+  const isFirefox = /firefox/i.test(navigator.userAgent);
   let running = false, ctx = null, stream = null, queue = [], sending = false, failures = 0;
 
   function say(text, cls) { status.textContent = text; status.className = cls || ''; }
@@ -50,6 +58,7 @@
     ctx = null; stream = null;
     level.style.width = '0';
     startBtn.hidden = false; startBtn.disabled = false; stopBtn.hidden = true;
+    $('devload').disabled = false; $('devgo').disabled = false;
     say(message, cls);
   }
 
@@ -72,11 +81,18 @@
     sending = false;
   }
 
+  // Mono-Downmix + Umrechnung auf 48 kHz (lineare Interpolation), damit jede Gerätefrequenz und jeder Browser funktioniert.
   const workletCode = `
     class P extends AudioWorkletProcessor {
-      constructor() { super(); this.buf = new Int16Array(4800); this.n = 0; }
-      push(v) {
-        this.buf[this.n++] = v;
+      constructor() {
+        super();
+        this.buf = new Int16Array(4800); this.n = 0;
+        this.step = sampleRate / 48000;   // Eingangs-Samples pro Ausgangs-Sample
+        this.pos = 0; this.prev = 0;
+      }
+      emit(v) {
+        v = v > 1 ? 1 : v < -1 ? -1 : v;
+        this.buf[this.n++] = Math.round(v < 0 ? v * 32768 : v * 32767);
         if (this.n === 4800) {
           let peak = 0;
           for (let i = 0; i < 4800; i++) peak = Math.max(peak, Math.abs(this.buf[i]));
@@ -84,61 +100,109 @@
           this.n = 0;
         }
       }
+      feed(x) {
+        while (this.pos < 1) { this.emit(this.prev + (x - this.prev) * this.pos); this.pos += this.step; }
+        this.pos -= 1; this.prev = x;
+      }
       process(inputs) {
         const inp = inputs[0];
-        if (!inp || !inp.length) { for (let i = 0; i < 128; i++) this.push(0); return true; }
+        if (!inp || !inp.length) { for (let i = 0; i < 128; i++) this.feed(0); return true; }
         const ch = inp.length, len = inp[0].length;
         for (let i = 0; i < len; i++) {
           let s = 0;
           for (let c = 0; c < ch; c++) s += inp[c][i];
-          s /= ch;
-          s = s > 1 ? 1 : s < -1 ? -1 : s;
-          this.push(Math.round(s < 0 ? s * 32768 : s * 32767));
+          this.feed(s / ch);
         }
         return true;
       }
     }
     registerProcessor('p', P);`;
 
+  // Gemeinsamer Teil: Audiospur -> Worklet -> Server
+  async function begin(media) {
+    stream = media;
+    const audio = media.getAudioTracks();
+    if (!audio.length) {
+      media.getTracks().forEach(t => t.stop()); stream = null;
+      throw new Error(isFirefox
+        ? 'Firefox kann den Ton von Bildschirm oder Tab nicht teilen. Nutze Chrome/Edge – oder unten „Audiogerät teilen“ (z. B. Stereo Mix).'
+        : 'Kein Ton ausgewählt. Aktiviere im Auswahlfenster „Tab-Audio teilen“ bzw. „Systemaudio teilen“.');
+    }
+    // Firefox verbindet keine Streams mit abweichender Abtastrate -> dort die Standardrate nehmen (Worklet rechnet um).
+    ctx = new AudioContext(isFirefox ? { latencyHint: 'interactive' } : { sampleRate: 48000, latencyHint: 'interactive' });
+    const url = URL.createObjectURL(new Blob([workletCode], { type: 'text/javascript' }));
+    await ctx.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    const src = ctx.createMediaStreamSource(new MediaStream([audio[0]]));
+    const node = new AudioWorkletNode(ctx, 'p', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+    const mute = ctx.createGain(); mute.gain.value = 0;
+    src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+    running = true; failures = 0;
+    node.port.onmessage = e => {
+      level.style.width = Math.min(100, Math.round(Math.sqrt(e.data.peak) * 100)) + '%';
+      if (!running) return;
+      queue.push(e.data.pcm);
+      if (queue.length > 30) queue.shift(); // Netz zu langsam: alte Blöcke verwerfen, Latenz klein halten
+      pump();
+    };
+    audio[0].onended = () => { fetch(base + '/stop', { method: 'POST', keepalive: true }).catch(() => {}); finish('Freigabe beendet.', ''); };
+    stopBtn.hidden = false; startBtn.hidden = true;
+    $('devload').disabled = true; $('devgo').disabled = true;
+    say('Verbinde …');
+  }
+
+  function fail(e) {
+    finish(e && e.name === 'NotAllowedError' ? 'Abgebrochen oder nicht erlaubt.' : (e && e.message || String(e)), 'err');
+  }
+
   startBtn.onclick = async () => {
     startBtn.disabled = true;
     say('Warte auf Auswahl …');
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        throw new Error('Dieser Browser kann keinen Ton teilen. Bitte Chrome oder Edge am PC nutzen (und die Seite über https öffnen).');
+        throw new Error('Dieser Browser kann keinen Ton teilen. Bitte Chrome oder Edge am PC nutzen und die Seite über https öffnen.');
       }
-      stream = await navigator.mediaDevices.getDisplayMedia({
+      const media = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: 1, width: 320, height: 180 },
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 },
         systemAudio: 'include'
       });
-      const audio = stream.getAudioTracks();
-      if (!audio.length) {
-        stream.getTracks().forEach(t => t.stop()); stream = null;
-        throw new Error('Kein Ton ausgewählt. Aktiviere im Auswahlfenster „Tab-Audio teilen“ bzw. „Systemaudio teilen“.');
+      await begin(media);
+    } catch (e) { fail(e); }
+  };
+
+  // Alternative: ein Audio-Eingabegerät übertragen (Stereo Mix, virtuelles Kabel …) – funktioniert auch in Firefox
+  $('devload').onclick = async () => {
+    say('Warte auf Erlaubnis …');
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Dieser Browser erlaubt keinen Zugriff auf Audiogeräte (https nötig).');
       }
-      ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
-      const url = URL.createObjectURL(new Blob([workletCode], { type: 'text/javascript' }));
-      await ctx.audioWorklet.addModule(url);
-      URL.revokeObjectURL(url);
-      const src = ctx.createMediaStreamSource(new MediaStream([audio[0]]));
-      const node = new AudioWorkletNode(ctx, 'p', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-      const mute = ctx.createGain(); mute.gain.value = 0;
-      src.connect(node); node.connect(mute); mute.connect(ctx.destination);
-      running = true; failures = 0;
-      node.port.onmessage = e => {
-        level.style.width = Math.min(100, Math.round(Math.sqrt(e.data.peak) * 100)) + '%';
-        if (!running) return;
-        queue.push(e.data.pcm);
-        if (queue.length > 30) queue.shift(); // Netz zu langsam: alte Blöcke verwerfen, Latenz klein halten
-        pump();
-      };
-      audio[0].onended = () => { fetch(base + '/stop', { method: 'POST', keepalive: true }).catch(() => {}); finish('Freigabe beendet.', ''); };
-      stopBtn.hidden = false; startBtn.hidden = true;
-      say('Verbinde …');
-    } catch (e) {
-      finish(e && e.name === 'NotAllowedError' ? 'Abgebrochen.' : (e && e.message || String(e)), 'err');
-    }
+      const tmp = await navigator.mediaDevices.getUserMedia({ audio: true }); // nötig, damit die Gerätenamen sichtbar werden
+      tmp.getTracks().forEach(t => t.stop());
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+      const sel = $('devsel');
+      sel.textContent = '';
+      devices.forEach((d, i) => {
+        const o = document.createElement('option');
+        o.value = d.deviceId; o.textContent = d.label || ('Gerät ' + (i + 1));
+        sel.appendChild(o);
+      });
+      const stereo = [...sel.options].find(o => /stereo ?mix|stereomix|cable output|loopback|what u hear|mixage/i.test(o.textContent));
+      if (stereo) sel.value = stereo.value;
+      $('devrow').hidden = devices.length === 0;
+      say(devices.length ? 'Wähle das Gerät, das den Windows-Sound enthält.' : 'Keine Audiogeräte gefunden.', devices.length ? '' : 'err');
+    } catch (e) { fail(e); }
+  };
+
+  $('devgo').onclick = async () => {
+    say('Starte …');
+    try {
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio: { deviceId: { exact: $('devsel').value }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 }
+      });
+      await begin(media);
+    } catch (e) { fail(e); }
   };
 
   stopBtn.onclick = () => {
