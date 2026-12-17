@@ -22,7 +22,11 @@
 <main>
   <h1>🎵 Ton in den Voice Chat teilen</h1>
   <p>Hallo <b>{{PLAYER}}</b>! Alles, was du hier teilst, hört die Voice-Chat-Gruppe <b>{{GROUP}}</b>.</p>
-  <ol>
+  <div id="ffnote" hidden style="background:#3b2f12;border:1px solid #a16207;border-radius:.5rem;padding:.8rem 1rem;margin:1rem 0">
+    <b>Du nutzt Firefox.</b> Firefox kann den Ton von Bildschirm oder Tab nicht teilen (das kann nur Chrome oder Edge).
+    Du hast zwei Möglichkeiten: Öffne diesen Link in <b>Chrome/Edge</b> – oder übertrage unten ein <b>Audiogerät</b> (z. B. „Stereo Mix“).
+  </div>
+  <ol id="steps">
     <li>Klicke auf „Ton teilen“.</li>
     <li>Wähle <b>Chrome-Tab</b> (nur dieser Tab, z. B. YouTube/Spotify Web) oder <b>Gesamter Bildschirm</b> (kompletter Windows-Sound).</li>
     <li>Aktiviere unten im Fenster <b>„Tab-Audio teilen“</b> bzw. <b>„Systemaudio teilen“</b>.</li>
@@ -48,6 +52,14 @@
   const isFirefox = /firefox/i.test(navigator.userAgent);
   let running = false, ctx = null, stream = null, queue = [], sending = false, failures = 0;
 
+  if (isFirefox) { // Firefox kann keinen Bildschirm-/Tab-Ton teilen: gleich den passenden Weg zeigen
+    $('ffnote').hidden = false;
+    $('steps').hidden = true;
+    startBtn.hidden = true;
+    $('devbox').open = true;
+    $('devbox').querySelector('summary').textContent = 'Audiogerät teilen (Stereo Mix, virtuelles Kabel …)';
+  }
+
   function say(text, cls) { status.textContent = text; status.className = cls || ''; }
 
   function finish(message, cls) {
@@ -57,7 +69,7 @@
     try { ctx && ctx.close(); } catch (e) {}
     ctx = null; stream = null;
     level.style.width = '0';
-    startBtn.hidden = false; startBtn.disabled = false; stopBtn.hidden = true;
+    startBtn.hidden = isFirefox; startBtn.disabled = false; stopBtn.hidden = true;
     $('devload').disabled = false; $('devgo').disabled = false;
     say(message, cls);
   }
