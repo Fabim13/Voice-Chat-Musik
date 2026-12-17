@@ -33,6 +33,7 @@ class MusicSessionTest {
     /** Frames, die an einen (simulierten) Spieler gesendet wurden. */
     private final List<Integer> sentPeaks = new CopyOnWriteArrayList<>();
     private final AtomicInteger sent = new AtomicInteger();
+    private final List<AtomicInteger> perChannel = new CopyOnWriteArrayList<>();
     private final AtomicInteger flushed = new AtomicInteger();
     private final AtomicInteger encoderClosed = new AtomicInteger();
     private final List<String> messages = new CopyOnWriteArrayList<>();
@@ -65,15 +66,20 @@ class MusicSessionTest {
     private final short[][] lastSamples = new short[1][];
 
     private VoicechatServerApi fakeApi() {
-        de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel channel = stub(de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel.class, (m, a) -> {
+        java.util.function.Supplier<de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel> channelFactory = () -> {
+            AtomicInteger mine = new AtomicInteger();
+            perChannel.add(mine);
+            return stub(de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel.class, (m, a) -> {
             if (m.equals("send")) {
+                mine.incrementAndGet();
                 sent.incrementAndGet();
                 sentPeaks.add((int) (long) lastPeak());
             } else if (m.equals("flush")) {
                 flushed.incrementAndGet();
             }
             return null;
-        });
+            });
+        };
         OpusEncoder encoder = stub(OpusEncoder.class, (m, a) -> {
             if (m.equals("encode")) {
                 lastSamples[0] = ((short[]) a[0]).clone();
@@ -86,7 +92,7 @@ class MusicSessionTest {
         });
         return stub(VoicechatServerApi.class, (m, a) -> switch (m) {
             case "createEncoder" -> encoder;
-            case "createStaticAudioChannel" -> channel;
+            case "createStaticAudioChannel" -> channelFactory.get();
             default -> null;
         });
     }
@@ -309,5 +315,32 @@ class MusicSessionTest {
         s.enqueue(Track.ofFile(sine(dir, "nachher.wav", 1, 48000, 1)), 10);
         waitUntil(() -> sentPeaks.size() > 20, 3000);
         assertTrue(sentPeaks.size() > 20, "Sitzung spielt nach dem Livestream weiter");
+    }
+
+    @Test
+    void sharerDoesNotReceiveOwnLiveStream(@TempDir Path dir) throws Exception {
+        MusicSession s = newSession(100);                 // Mitglied 1 = der Teilende
+        UUID sharerId = s.memberIds().iterator().next();
+        UUID listenerId = UUID.randomUUID();              // Mitglied 2 = Zuhörer
+        s.addMember(stub(Player.class, (m, a) -> m.equals("getUniqueId") ? listenerId : null),
+                stub(VoicechatConnection.class, (m, a) -> null));
+        assertEquals(2, perChannel.size());
+
+        LiveStream live = new LiveStream("y".repeat(43), sharerId, "Teiler", UUID.randomUUID(), "G", s);
+        Thread feeder = new Thread(() -> {
+            try {
+                for (int n = 0; n < 30 && !live.isEnded(); n++) {
+                    live.push(new byte[9600]);
+                    Thread.sleep(100);
+                }
+            } catch (InterruptedException ignored) {
+            }
+        });
+        feeder.start();
+        s.playNow(Track.ofLive(live));
+        waitUntil(() -> perChannel.get(1).get() > 20, 4000);
+        feeder.interrupt();
+        assertTrue(perChannel.get(1).get() > 20, "der Zuhörer bekommt die Übertragung, frames=" + perChannel.get(1).get());
+        assertEquals(0, perChannel.get(0).get(), "der Teilende bekommt seine eigene Übertragung nicht zurück (Rückkopplung)");
     }
 }

@@ -215,7 +215,21 @@ final class WebShareServer {
             text(ex, 400, "Ungültiger Audio-Block");
             return;
         }
-        stream.push(body);
+        long seq = -1;
+        String query = ex.getRequestURI().getRawQuery();
+        if (query != null && query.startsWith("seq=")) {
+            try {
+                seq = Long.parseLong(query.substring(4));
+            } catch (NumberFormatException e) {
+                text(ex, 400, "Ungültige Blocknummer");
+                return;
+            }
+        }
+        if (seq >= 0) {
+            stream.push(seq, body);
+        } else {
+            stream.push(body);
+        }
         if (stream.markConnected()) {
             String error = onConnect.apply(stream);
             if (error != null) {

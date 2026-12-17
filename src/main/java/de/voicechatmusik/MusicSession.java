@@ -243,8 +243,14 @@ final class MusicSession implements Runnable {
                     }
                     if (!channels.isEmpty()) {
                         byte[] opus = encoder.encode(samples);
-                        for (AudioChannel channel : channels.values()) {
-                            channel.send(opus);
+                        // Wer live überträgt, bekommt den Stream nicht zurück: sein PC würde ihn sonst wieder
+                        // aufnehmen (Systemton) und erneut senden -> Rückkopplung (Piepton).
+                        Track now = current;
+                        UUID sharer = now != null && now.live() != null ? now.live().playerId() : null;
+                        for (Map.Entry<UUID, AudioChannel> entry : channels.entrySet()) {
+                            if (!entry.getKey().equals(sharer)) {
+                                entry.getValue().send(opus);
+                            }
                         }
                     }
                 }
