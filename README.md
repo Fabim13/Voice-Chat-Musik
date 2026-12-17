@@ -9,7 +9,7 @@ Im Voice-Chat-Menü gibt es eine eigene Lautstärke-Kategorie **„Musik"**.
 - [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) (Server **und** Clients)
 
 ## Installation
-1. `mvn package` → `target/VoiceChatMusik-1.0.0.jar` nach `plugins/`
+1. Fertiges Jar aus den [Releases](../../releases) nach `plugins/` kopieren (oder selbst bauen: `mvn package` → `target/VoiceChatMusik-<Version>.jar`)
 2. Musik (mp3, ogg, wav, aiff, au) nach `plugins/VoiceChatMusik/music/` legen
 3. Im Spiel: Voice Chat verbinden (Taste `G`), einer Gruppe beitreten, dann `/music play <datei>`
 
@@ -72,3 +72,7 @@ und das [youtube-source](https://github.com/lavalink-devs/youtube-source)-Modul;
 `mvn package` führt Integrationstests aus (`MusicSessionTest`, `LiveStreamTest`, `WebShareServerTest` inkl. TLS): Echtzeit-Takt, Skip/Pause/Loop, Lautstärke,
 kaputte Dateien, Online-Link über Lavaplayer, Warteschlangenlimit und Aufräumen – gegen eine simulierte Voice-Chat-API.
 Getestet auf Paper 1.21.4 mit Simple Voice Chat 2.6.28.
+
+## Releases
+Jede Änderung bekommt eine neue Versionsnummer in der `pom.xml`. Sobald sie auf `main` landet, baut GitHub Actions
+(`.github/workflows/release.yml`) das Plugin, führt die Tests aus und veröffentlicht ein Release mit dem Jar.
