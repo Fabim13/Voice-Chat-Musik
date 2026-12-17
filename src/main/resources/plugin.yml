@@ -16,6 +16,9 @@ permissions:
   voicechatmusik.url:
     description: Musik per http(s)-Link abspielen
     default: op
+  voicechatmusik.share:
+    description: Browser-/Windows-Ton live an die Gruppe übertragen (/music share)
+    default: true
   voicechatmusik.admin:
     description: Diagnose-Befehl /music selftest
     default: op

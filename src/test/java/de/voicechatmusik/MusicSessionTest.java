@@ -258,4 +258,56 @@ class MusicSessionTest {
         Exception e = assertThrows(Exception.class, () -> lava.resolve("http://127.0.0.1:9/gibtsnicht.mp3"));
         assertNotNull(e.getMessage());
     }
+
+    @Test
+    void skipWhileIdleDoesNotSwallowNextTrack(@TempDir Path dir) throws Exception {
+        MusicSession s = newSession(100);
+        s.skip();
+        s.stop();
+        Thread.sleep(300);
+        s.enqueue(Track.ofFile(sine(dir, "danach.wav", 1, 48000, 1)), 10);
+        waitUntil(() -> sent.get() > 30, 3000);
+        assertTrue(sent.get() > 30, "ein Skip im Leerlauf darf den nächsten Titel nicht verschlucken, frames=" + sent.get());
+    }
+
+    @Test
+    void liveStreamInterruptsAndResumesQueue(@TempDir Path dir) throws Exception {
+        MusicSession s = newSession(100);
+        s.enqueue(Track.ofFile(sine(dir, "lang.wav", 20, 48000, 1)), 10);
+        waitUntil(() -> sent.get() > 10, 3000);
+
+        LiveStream live = new LiveStream("x".repeat(43), UUID.randomUUID(), "Streamer", UUID.randomUUID(), "G", s);
+        Thread feeder = new Thread(() -> {
+            try {
+                byte[] block = new byte[9600]; // 100 ms eines Sinus (1 kHz Muster) in Echtzeit liefern
+                for (int i = 0; i < block.length; i += 2) {
+                    short v = (short) (20000 * Math.sin(2 * Math.PI * 1000 * (i / 2) / 48000.0));
+                    block[i] = (byte) v;
+                    block[i + 1] = (byte) (v >> 8);
+                }
+                for (int n = 0; n < 25 && !live.isEnded(); n++) {
+                    live.push(block);
+                    Thread.sleep(100);
+                }
+            } catch (InterruptedException ignored) {
+            }
+        });
+        feeder.start();
+        sentPeaks.clear();
+        s.playNow(Track.ofLive(live));
+        waitUntil(() -> messages.stream().anyMatch(m -> m.contains("Live: Streamer")), 3000);
+        assertTrue(messages.stream().anyMatch(m -> m.contains("Live: Streamer")), "Ansage fehlt: " + messages);
+        waitUntil(() -> sentPeaks.stream().anyMatch(p -> p > 15000), 3000);
+        assertTrue(sentPeaks.stream().anyMatch(p -> p > 15000), "Live-Signal (Spitze ~20000) kommt an");
+
+        s.skip(); // beendet die Live-Übertragung
+        waitUntil(live::isEnded, 2000);
+        assertTrue(live.isEnded(), "skip beendet den Livestream");
+        feeder.interrupt();
+        sentPeaks.clear();
+        // danach läuft normal weiter: hier ist die Queue leer -> es kommt nichts mehr, aber die Sitzung lebt
+        s.enqueue(Track.ofFile(sine(dir, "nachher.wav", 1, 48000, 1)), 10);
+        waitUntil(() -> sentPeaks.size() > 20, 3000);
+        assertTrue(sentPeaks.size() > 20, "Sitzung spielt nach dem Livestream weiter");
+    }
 }

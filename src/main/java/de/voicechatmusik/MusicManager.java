@@ -74,6 +74,19 @@ final class MusicManager {
         return connection.getGroup();
     }
 
+    /** ID der Voice-Chat-Gruppe, in der der Spieler gerade ist (thread-sicher), sonst null. */
+    UUID groupIdOf(UUID playerId) {
+        VoicechatServerApi a = api;
+        if (a == null) {
+            return null;
+        }
+        VoicechatConnection c = a.getConnectionOf(playerId);
+        if (c == null || !c.isConnected() || c.getGroup() == null) {
+            return null;
+        }
+        return c.getGroup().getId();
+    }
+
     MusicSession get(Group group) {
         return sessions.get(group.getId());
     }

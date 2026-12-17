@@ -19,3 +19,15 @@ youtube:
 
 # Links auf localhost/LAN/Link-Local-Adressen erlauben? (Sicherheitsrisiko, nur für Tests)
 allow-private-hosts: false
+
+# Live-Übertragung aus dem Browser (/music share): jemand teilt den Windows-Sound seines PCs, die Gruppe hört ihn live.
+# Nichts muss installiert werden, aber der Server braucht einen erreichbaren Webport und der Browser verlangt https.
+webshare:
+  enabled: false
+  bind: 0.0.0.0
+  port: 8780
+  # Öffentliche Adresse, unter der der Port erreichbar ist, z. B. https://musik.example.com (Reverse-Proxy mit TLS)
+  public-url: ""
+  # Alternativ: eingebautes TLS mit PKCS12-Datei (relativ zum Plugin-Ordner)
+  ssl-keystore: ""
+  ssl-keystore-password: ""

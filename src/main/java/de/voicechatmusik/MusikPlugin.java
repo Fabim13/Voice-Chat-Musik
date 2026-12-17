@@ -22,10 +22,12 @@ import java.util.stream.Stream;
 public final class MusikPlugin extends JavaPlugin implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "play", "skip", "stop", "pause", "resume", "loop", "volume", "queue", "list", "mute", "help", "reload", "selftest");
+            "play", "skip", "stop", "pause", "resume", "loop", "volume", "queue", "list", "mute", "help", "reload", "selftest", "share");
 
     private MusicManager manager;
     private LavaSupport lava;
+    private WebShareServer web;
+    private String webPublicUrl;
     private volatile Path musicDir;
 
     @Override
@@ -48,6 +50,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             return;
         }
         service.registerPlugin(new MusikVoicechatPlugin(manager));
+        startWebShare();
 
         getServer().getScheduler().runTaskTimer(this, manager::tick, 20L, 20L);
         getCommand("music").setExecutor(this);
@@ -59,9 +62,55 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
         if (manager != null) {
             manager.shutdown();
         }
+        if (web != null) {
+            web.stop();
+        }
         if (lava != null) {
             lava.shutdown();
         }
+    }
+
+    private void startWebShare() {
+        if (!getConfig().getBoolean("webshare.enabled", false)) {
+            return;
+        }
+        try {
+            int port = getConfig().getInt("webshare.port", 8780);
+            String keystore = getConfig().getString("webshare.ssl-keystore", "");
+            javax.net.ssl.SSLContext ssl = null;
+            if (keystore != null && !keystore.isBlank()) {
+                ssl = WebShareServer.sslContext(getDataFolder().toPath().resolve(keystore),
+                        getConfig().getString("webshare.ssl-keystore-password", ""));
+            }
+            web = new WebShareServer(getConfig().getString("webshare.bind", "0.0.0.0"), port, ssl, this::onShareConnect);
+            web.start();
+            String url = getConfig().getString("webshare.public-url", "");
+            if (url == null || url.isBlank()) {
+                url = (ssl != null ? "https" : "http") + "://localhost:" + port;
+                getLogger().warning("webshare.public-url ist nicht gesetzt. Links zeigen auf " + url
+                        + " und funktionieren nur auf dem Server-PC selbst. Setze die öffentliche https-Adresse in der config.yml.");
+            } else if (!url.toLowerCase(Locale.ROOT).startsWith("https://") && !url.toLowerCase(Locale.ROOT).contains("://localhost")) {
+                getLogger().warning("webshare.public-url ist kein https-Link: Browser erlauben das Teilen von Ton nur über https (oder localhost).");
+            }
+            webPublicUrl = url.replaceAll("/+$", "");
+            getLogger().info("Web-Übertragung aktiv auf Port " + port + " (" + (ssl != null ? "https" : "http") + ").");
+        } catch (Exception e) {
+            web = null;
+            getLogger().severe("Web-Übertragung konnte nicht gestartet werden: " + e);
+        }
+    }
+
+    /** Läuft im HTTP-Thread beim ersten Audio-Block. Gibt null zurück (ok) oder eine Fehlermeldung für den Browser. */
+    private String onShareConnect(LiveStream stream) {
+        java.util.UUID current = manager.groupIdOf(stream.playerId());
+        if (current == null || !current.equals(stream.groupId())) {
+            return "Du bist nicht mehr in der Voice-Chat-Gruppe.";
+        }
+        if (!stream.session().isRunning()) {
+            return "Die Musik-Sitzung wurde beendet. Gib im Spiel erneut /music share ein.";
+        }
+        stream.session().playNow(Track.ofLive(stream));
+        return null;
     }
 
     LavaSupport lava() {
@@ -148,6 +197,25 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 }
                 manager.tick();
                 info(player, "Zur Warteschlange hinzugefügt: " + track.title());
+            }
+            case "share" -> {
+                if (!player.hasPermission("voicechatmusik.share")) {
+                    error(player, "Dazu fehlt dir die Berechtigung.");
+                    return true;
+                }
+                if (web == null) {
+                    error(player, "Die Web-Übertragung ist auf diesem Server nicht aktiviert.");
+                    return true;
+                }
+                MusicSession session = manager.getOrCreate(player, group);
+                manager.tick();
+                LiveStream stream = web.create(player.getUniqueId(), player.getName(), group.getId(), group.getName(), session);
+                String link = webPublicUrl + "/s/" + stream.token();
+                info(player, "Dein persönlicher Link (nicht weitergeben, gilt " + WebShareServer.UNUSED_TTL_MINUTES + " Min.):");
+                player.sendMessage(Component.text(link, NamedTextColor.AQUA)
+                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.openUrl(link))
+                        .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("Im Browser öffnen"))));
+                player.sendMessage(Component.text("Dort „Ton teilen“ klicken und Tab bzw. Bildschirm samt Ton auswählen (Chrome/Edge).", NamedTextColor.GRAY));
             }
             case "skip", "stop", "pause", "resume", "loop", "volume", "queue" -> {
                 MusicSession session = manager.get(group);
@@ -379,6 +447,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 "/music skip | stop | pause | resume | loop",
                 "/music volume <0-200> – Lautstärke der Gruppe",
                 "/music queue | list [filter]",
+                "/music share – Windows-/Browser-Ton live an die Gruppe übertragen",
                 "/music mute – Musik nur für dich aus/an")) {
             player.sendMessage(Component.text(line, NamedTextColor.GRAY));
         }

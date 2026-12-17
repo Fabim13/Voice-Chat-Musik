@@ -86,13 +86,30 @@ final class MusicSession implements Runnable {
     }
 
     void skip() {
-        skipRequested = true;
+        if (source != null) {
+            skipRequested = true;
+        }
+    }
+
+    /** Spielt den Titel sofort (z. B. Live-Übertragung); der laufende Titel wird übersprungen, die Warteschlange bleibt. */
+    void playNow(Track track) {
+        queue.addFirst(track);
+        paused = false;
+        if (source != null) {
+            skipRequested = true;
+        }
+    }
+
+    boolean isRunning() {
+        return running;
     }
 
     void stop() {
         queue.clear();
         loop = false;
-        skipRequested = true;
+        if (source != null) {
+            skipRequested = true;
+        }
     }
 
     void setPaused(boolean paused) {
@@ -207,7 +224,7 @@ final class MusicSession implements Runnable {
                     Track finished = current;
                     closeSource();
                     current = null;
-                    if (loop && finished != null) {
+                    if (loop && finished != null && finished.live() == null) {
                         queue.addLast(finished);
                     }
                     continue;
@@ -257,8 +274,10 @@ final class MusicSession implements Runnable {
         }
         current = track;
         currentTitle = null;
+        skipRequested = false; // ein altes Skip darf den neuen Titel nicht treffen
         try {
-            source = track.file() != null ? AudioSources.openFile(track) : lava.open(track.online());
+            source = track.live() != null ? track.live().source()
+                    : track.file() != null ? AudioSources.openFile(track) : lava.open(track.online());
             currentTitle = source.title();
             notifyMembers(Component.text("♪ Spielt jetzt: ", NamedTextColor.GREEN)
                     .append(Component.text(currentTitle(), NamedTextColor.WHITE)));

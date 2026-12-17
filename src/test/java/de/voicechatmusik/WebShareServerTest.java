@@ -1,0 +1,165 @@
+package de.voicechatmusik;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.security.cert.X509Certificate;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class WebShareServerTest {
+
+    private WebShareServer server;
+    private final AtomicInteger connects = new AtomicInteger();
+    private volatile String rejectWith;
+    private HttpClient client = HttpClient.newHttpClient();
+    private String base;
+
+    @BeforeEach
+    void start() throws Exception {
+        server = new WebShareServer("127.0.0.1", 0, null, s -> {
+            connects.incrementAndGet();
+            return rejectWith;
+        });
+        server.start();
+        base = "http://127.0.0.1:" + server.port();
+    }
+
+    @AfterEach
+    void stop() {
+        server.stop();
+    }
+
+    private LiveStream create(String player, String group) {
+        return server.create(UUID.randomUUID(), player, UUID.randomUUID(), group, null);
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create(base + path)).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> post(String path, byte[] body) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create(base + path))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void pageContainsEscapedNamesAndSecurityHeaders() throws Exception {
+        LiveStream s = create("<b>Mallory</b>", "Gruppe \"X\" <script>alert(1)</script>");
+        HttpResponse<String> r = get("/s/" + s.token());
+        assertEquals(200, r.statusCode());
+        assertFalse(r.body().contains("<script>alert(1)</script>"), "Gruppenname muss escaped sein");
+        assertTrue(r.body().contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assertFalse(r.body().contains("<b>Mallory</b>"));
+        assertFalse(r.body().contains("{{"), "Platzhalter ersetzt");
+        assertEquals("no-store", r.headers().firstValue("Cache-Control").orElse(""));
+        assertEquals("no-referrer", r.headers().firstValue("Referrer-Policy").orElse(""));
+        assertTrue(r.headers().firstValue("Content-Security-Policy").orElse("").contains("connect-src 'self'"));
+    }
+
+    @Test
+    void unknownOrMalformedTokensGet404() throws Exception {
+        assertEquals(404, get("/s/" + "a".repeat(43)).statusCode());
+        assertEquals(404, get("/s/zu-kurz").statusCode());
+        assertEquals(404, get("/s/").statusCode());
+        assertEquals(404, get("/s/../../etc/passwd").statusCode());
+        assertEquals(404, post("/s/" + "a".repeat(43) + "/audio", new byte[2]).statusCode());
+    }
+
+    @Test
+    void audioFlowAndValidation() throws Exception {
+        LiveStream s = create("A", "G");
+        String audio = "/s/" + s.token() + "/audio";
+        assertEquals(400, post(audio, new byte[0]).statusCode());
+        assertEquals(400, post(audio, new byte[3]).statusCode(), "ungerade Länge");
+        assertEquals(413, post(audio, new byte[WebShareServer.MAX_BODY + 2]).statusCode());
+        assertEquals(0, connects.get(), "ungültige Blöcke lösen keinen Connect aus");
+
+        assertEquals(204, post(audio, new byte[9600]).statusCode());
+        assertEquals(204, post(audio, new byte[9600]).statusCode());
+        assertEquals(1, connects.get(), "Connect nur beim ersten Block");
+        assertEquals(19200, s.bufferedBytes());
+        assertEquals(405, get(audio).statusCode());
+    }
+
+    @Test
+    void rejectedConnectEndsStream() throws Exception {
+        rejectWith = "Du bist nicht mehr in der Voice-Chat-Gruppe.";
+        LiveStream s = create("A", "G");
+        HttpResponse<String> r = post("/s/" + s.token() + "/audio", new byte[9600]);
+        assertEquals(403, r.statusCode());
+        assertTrue(r.body().contains("Voice-Chat-Gruppe"));
+        assertTrue(s.isEnded());
+        assertEquals(404, post("/s/" + s.token() + "/audio", new byte[9600]).statusCode());
+    }
+
+    @Test
+    void stopEndsStreamAndLaterBlocksAreGone() throws Exception {
+        LiveStream s = create("A", "G");
+        assertEquals(204, post("/s/" + s.token() + "/audio", new byte[9600]).statusCode());
+        assertEquals(204, post("/s/" + s.token() + "/stop", new byte[0]).statusCode());
+        assertTrue(s.isEnded());
+        assertEquals(404, post("/s/" + s.token() + "/audio", new byte[9600]).statusCode());
+    }
+
+    @Test
+    void endedByGameSideReturns410() throws Exception {
+        LiveStream s = create("A", "G");
+        assertEquals(204, post("/s/" + s.token() + "/audio", new byte[9600]).statusCode());
+        s.end(); // z. B. /music skip
+        assertEquals(410, post("/s/" + s.token() + "/audio", new byte[9600]).statusCode());
+        assertEquals(404, get("/s/" + s.token()).statusCode(), "Seite eines beendeten Links ist abgelaufen");
+    }
+
+    @Test
+    void newShareRevokesOldLinkOfSamePlayer() throws Exception {
+        UUID player = UUID.randomUUID();
+        LiveStream a = server.create(player, "A", UUID.randomUUID(), "G", null);
+        LiveStream b = server.create(player, "A", UUID.randomUUID(), "G", null);
+        assertTrue(a.isEnded());
+        assertNotEquals(a.token(), b.token());
+        assertEquals(404, get("/s/" + a.token()).statusCode());
+        assertEquals(200, get("/s/" + b.token()).statusCode());
+        assertTrue(b.token().length() >= 43, "256 Bit Token");
+    }
+
+    @Test
+    void worksOverTls(@TempDir Path dir) throws Exception {
+        Path ks = dir.resolve("ks.p12");
+        Process p = new ProcessBuilder("keytool", "-genkeypair", "-alias", "t", "-keyalg", "RSA", "-keysize", "2048",
+                "-storetype", "PKCS12", "-keystore", ks.toString(), "-storepass", "changeit", "-dname", "CN=localhost",
+                "-validity", "2", "-ext", "san=dns:localhost,ip:127.0.0.1").redirectErrorStream(true).start();
+        assertEquals(0, p.waitFor(), new String(p.getInputStream().readAllBytes()));
+
+        WebShareServer tls = new WebShareServer("127.0.0.1", 0, WebShareServer.sslContext(ks, "changeit"), s -> null);
+        tls.start();
+        try {
+            SSLContext trustAll = SSLContext.getInstance("TLS");
+            trustAll.init(null, new TrustManager[]{new X509TrustManager() {
+                public void checkClientTrusted(X509Certificate[] c, String a) { }
+                public void checkServerTrusted(X509Certificate[] c, String a) { }
+                public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            }}, null);
+            HttpClient https = HttpClient.newBuilder().sslContext(trustAll).build();
+            LiveStream s = tls.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
+            HttpResponse<String> r = https.send(HttpRequest.newBuilder(URI.create("https://127.0.0.1:" + tls.port() + "/s/" + s.token())).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, r.statusCode());
+        } finally {
+            tls.stop();
+        }
+    }
+}
