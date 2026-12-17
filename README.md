@@ -54,6 +54,10 @@ Sicherheit: Der Link enthält ein zufälliges 256-Bit-Token, ist an Spieler **un
 wird beim nächsten `/music share` ersetzt und endet, wenn der Spieler die Gruppe verlässt. Wer den Link hat, kann in diese Gruppe
 übertragen – nicht weitergeben. Systemaudio-Freigabe gibt es nur unter Windows (Chrome/Edge); auf macOS/Linux nur Tab-Audio.
 
+**Firefox** kann den Ton von Bildschirm/Tab technisch nicht teilen. Die Seite erkennt das und bietet unter „Firefox oder kein Ton?“ einen
+zweiten Weg an: ein Audio-Eingabegerät übertragen, das den Windows-Sound enthält – z. B. das in Windows eingebaute **„Stereo Mix“**
+(Soundeinstellungen → Aufnahme → Rechtsklick → „Deaktivierte Geräte anzeigen“ → aktivieren). Das geht auch in Chrome/Edge.
+
 ## YouTube-Hinweis
 YouTube sperrt Rechenzentrums-IPs häufig („Sign in to confirm you're not a bot"). Hilft das nicht,
 in `config.yml` `youtube.oauth: true` setzen, Server starten, den Google-Login-Code aus der Konsole
