@@ -36,8 +36,8 @@ Wenn die letzte Person die Gruppe verlässt, endet die Sitzung automatisch.
 
 ## Windows-Sound live teilen (`/music share`)
 Ohne Zusatzprogramm: Der Spieler gibt `/music share` ein und bekommt einen persönlichen Link. Auf der Seite
-klickt er „Ton teilen“, wählt in Chrome/Edge **Gesamter Bildschirm** (+ „Systemaudio teilen“ = kompletter Windows-Sound)
-oder einen **Chrome-Tab** (+ „Tab-Audio teilen“). Der Browser schickt den Ton an den Server, das Plugin spielt ihn live
+klickt er „Ton teilen“, wählt in Chrome/Edge einen **Chrome-Tab** (+ „Tab-Audio teilen“) oder das **Fenster** eines Programms
+wie iTunes (+ „Audio teilen“). Der Browser schickt den Ton an den Server, das Plugin spielt ihn live
 an die Voice-Chat-Gruppe (unterbricht den laufenden Titel; danach geht die Warteschlange weiter). `/music skip|stop` oder
 „Beenden“ auf der Seite beendet die Übertragung. Verzögerung etwa 0,5 s.
 
@@ -52,21 +52,20 @@ oder ein eigenes Zertifikat per `webshare.ssl-keystore` eintragen – das ist ni
 
 Sicherheit: Der Link enthält ein zufälliges 256-Bit-Token, ist an Spieler **und** Gruppe gebunden, gilt 10 Minuten ungenutzt,
 wird beim nächsten `/music share` ersetzt und endet, wenn der Spieler die Gruppe verlässt. Wer den Link hat, kann in diese Gruppe
-übertragen – nicht weitergeben. Systemaudio-Freigabe gibt es nur unter Windows (Chrome/Edge); auf macOS/Linux nur Tab-Audio.
+übertragen – nicht weitergeben. Fenster-Ton gibt es nur unter Windows (Chrome/Edge ab 141); auf macOS/Linux nur Tab-Audio.
 
 **Die Seite erklärt alles Schritt für Schritt** (in einfacher Sprache, mit nachgebautem Browser-Fenster, eigenen Hinweisen für Firefox/Safari/Handy
 und einer Hilfe-Rubrik) und hat einen **Lautstärkeregler** (0–200 %, auch während der Übertragung verstellbar, mit Pegelanzeige und „Zu laut“-Warnung).
 Der Regler wirkt zusätzlich zu `/music volume` der Gruppe.
 
-**Niemand hört sich doppelt:** Wer den **ganzen PC-Ton** teilt (Bildschirm/Systemton, Stereomix), nimmt die Stimmen der Gruppe mit auf, die er in
-Minecraft hört – sie kämen verzögert zurück. Deshalb hört der Teilende die anderen im Voice Chat **nicht**, solange er so überträgt (Gruppen- und
-Nähe-Stimmen werden für ihn abgebrochen, unsere Musik nicht). Die Seite erkennt selbst, ob ein **Browser-Tab** geteilt wird – dann ist nichts
-stummgeschaltet und er hört die Gruppe normal. Sobald die Übertragung endet (oder der Browser nichts mehr sendet), hört er alle sofort wieder.
-Abschaltbar mit `webshare.mute-sharer-voices: false`.
+**Der Teilende hört die Gruppe weiter – und niemand hört sich doppelt:** Beim Teilen des *ganzen* PC-Tons (Bildschirm/Systemton, Stereomix) würden
+die Stimmen der Gruppe aus Minecraft mit aufgenommen und verzögert zurückkommen. Darum bietet die Seite nur **Browser-Tab** und **einzelnes Fenster**
+(z. B. das iTunes-Fenster; nur Ton dieses Programms, Windows, Chrome/Edge ab 141) an. Bei „Gesamter Bildschirm“ gibt es keinen Ton-Haken, und der Server
+lehnt den ganzen PC-Ton ab. Mit `webshare.whole-pc-audio` lässt sich das ändern: `block` (Standard), `mute` (erlaubt, aber der Teilende hört die anderen
+im Voice Chat nicht, solange er so überträgt) oder `allow` (erlaubt, ohne Gegenmaßnahme). Firefox/Stereomix funktionieren nur mit `mute` oder `allow`.
 
 **Piepton/Rückkopplung vermeiden:** Wer überträgt, bekommt den Live-Stream selbst nicht zurückgespielt (sonst würde sein PC ihn über den
-Systemton wieder aufnehmen). Trotzdem gilt: Beim Teilen des **gesamten Bildschirms/Systemtons** wird alles aus Minecraft mit übertragen,
-auch die Stimmen der Gruppe. Am saubersten ist es, nur den **Tab** mit der Musik zu teilen.
+Systemton wieder aufnehmen).
 
 **Firefox** kann den Ton von Bildschirm/Tab technisch nicht teilen. Die Seite erkennt das und bietet unter „Firefox oder kein Ton?“ einen
 zweiten Weg an: ein Audio-Eingabegerät übertragen, das den Windows-Sound enthält – z. B. das in Windows eingebaute **„Stereo Mix“**
