@@ -217,4 +217,17 @@ class WebShareServerTest {
         assertEquals(400, post(audio + "?seq=abc", new byte[9600]).statusCode());
         assertEquals(1, connects.get());
     }
+
+    @Test
+    void pageExplainsStepsAndOffersVolumeControl() throws Exception {
+        LiveStream s = create("Anna", "Bandraum");
+        String body = get("/s/" + s.token()).body();
+        for (String must : new String[]{
+                "Hallo <b>Anna</b>", "„Bandraum“", "Du musst nichts installieren",
+                "Tab-Audio teilen", "Systemaudio teilen", "Chrome-Tab", "Ton teilen",   // Anleitung + Bild
+                "id=\"volume\"", "type=\"range\"", "max=\"200\"",                    // Lautstärkeregler
+                "Firefox", "Handy", "Häufige Fragen", "Link kopieren"}) {
+            assertTrue(body.contains(must), "Seite enthält nicht: " + must);
+        }
+    }
 }

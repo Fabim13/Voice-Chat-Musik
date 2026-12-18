@@ -54,6 +54,10 @@ Sicherheit: Der Link enthält ein zufälliges 256-Bit-Token, ist an Spieler **un
 wird beim nächsten `/music share` ersetzt und endet, wenn der Spieler die Gruppe verlässt. Wer den Link hat, kann in diese Gruppe
 übertragen – nicht weitergeben. Systemaudio-Freigabe gibt es nur unter Windows (Chrome/Edge); auf macOS/Linux nur Tab-Audio.
 
+**Die Seite erklärt alles Schritt für Schritt** (in einfacher Sprache, mit nachgebautem Browser-Fenster, eigenen Hinweisen für Firefox/Safari/Handy
+und einer Hilfe-Rubrik) und hat einen **Lautstärkeregler** (0–200 %, auch während der Übertragung verstellbar, mit Pegelanzeige und „Zu laut“-Warnung).
+Der Regler wirkt zusätzlich zu `/music volume` der Gruppe.
+
 **Piepton/Rückkopplung vermeiden:** Wer überträgt, bekommt den Live-Stream selbst nicht zurückgespielt (sonst würde sein PC ihn über den
 Systemton wieder aufnehmen). Trotzdem gilt: Beim Teilen des **gesamten Bildschirms/Systemtons** wird alles aus Minecraft mit übertragen,
 auch die Stimmen der Gruppe. Am saubersten ist es, nur den **Tab** mit der Musik zu teilen.
