@@ -52,6 +52,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             return;
         }
         service.registerPlugin(new MusikVoicechatPlugin(manager));
+        manager.voiceMute().setEnabled(getConfig().getBoolean("webshare.mute-sharer-voices", true));
         startWebShare();
 
         getServer().getScheduler().runTaskTimer(this, manager::tick, 20L, 20L);
@@ -143,6 +144,16 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             return "Die Musik-Sitzung wurde beendet. Gib im Spiel erneut /music share ein.";
         }
         stream.session().playNow(Track.ofLive(stream));
+        if (stream.systemAudio() && manager.voiceMute().isEnabled()) {
+            manager.voiceMute().register(stream);
+            getServer().getScheduler().runTask(this, () -> {
+                Player p = getServer().getPlayer(stream.playerId());
+                if (p != null) {
+                    p.sendMessage(Component.text("[Musik] Du teilst deinen ganzen PC-Ton: Damit sich niemand doppelt hört, hörst du die anderen "
+                            + "im Voice Chat nicht, solange die Übertragung läuft. Tipp: Teile nur einen Browser-Tab, dann hörst du alle normal.", NamedTextColor.YELLOW));
+                }
+            });
+        }
         return null;
     }
 
@@ -168,6 +179,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 return true;
             }
             reloadConfig();
+            manager.voiceMute().setEnabled(getConfig().getBoolean("webshare.mute-sharer-voices", true));
             musicDir = getDataFolder().toPath().resolve(getConfig().getString("music-folder", "music")).normalize();
             sender.sendMessage(Component.text("[Musik] Konfiguration neu geladen (" + listFiles().size() + " Titel im Musik-Ordner).", NamedTextColor.YELLOW));
             return true;

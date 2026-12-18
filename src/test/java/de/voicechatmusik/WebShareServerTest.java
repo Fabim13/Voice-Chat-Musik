@@ -226,8 +226,27 @@ class WebShareServerTest {
                 "Hallo <b>Anna</b>", "„Bandraum“", "Du musst nichts installieren",
                 "Tab-Audio teilen", "Systemaudio teilen", "Chrome-Tab", "Ton teilen",   // Anleitung + Bild
                 "id=\"volume\"", "type=\"range\"", "max=\"200\"",                    // Lautstärkeregler
-                "Firefox", "Handy", "Häufige Fragen", "Link kopieren", "iTunes", "music.apple.com"}) {
+                "Firefox", "Handy", "Häufige Fragen", "Link kopieren", "iTunes", "music.apple.com", "doppelt hört", "Warum höre ich die anderen nicht mehr"}) {
             assertTrue(body.contains(must), "Seite enthält nicht: " + must);
         }
+    }
+
+    @Test
+    void sourceParameterDecidesWhetherWholePcSoundIsShared() throws Exception {
+        LiveStream tab = create("A", "G");
+        assertEquals(204, post("/s/" + tab.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode());
+        assertFalse(tab.systemAudio(), "Browser-Tab enthält keine Minecraft-Stimmen");
+
+        LiveStream pc = create("B", "G");
+        assertEquals(204, post("/s/" + pc.token() + "/audio?seq=0&src=system", new byte[9600]).statusCode());
+        assertTrue(pc.systemAudio());
+
+        LiveStream unknown = create("C", "G");
+        assertEquals(204, post("/s/" + unknown.token() + "/audio?seq=0", new byte[9600]).statusCode());
+        assertTrue(unknown.systemAudio(), "ohne Angabe sicherheitshalber wie ganzer PC-Ton behandeln");
+
+        // später kann die Quelle nicht mehr umgestellt werden
+        assertEquals(204, post("/s/" + pc.token() + "/audio?seq=1&src=tab", new byte[9600]).statusCode());
+        assertTrue(pc.systemAudio());
     }
 }

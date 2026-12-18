@@ -30,6 +30,7 @@ final class LiveStream {
     private boolean primed;
     private long lastDataNanos;
     private boolean connected;
+    private volatile boolean systemAudio = true;                 // true = ganzer PC-Ton/Gerät (kann Stimmen enthalten), false = nur ein Browser-Tab
     private boolean ended;
     private long droppedBytes;
     private long nextSeq = 0;                                    // nächster erwarteter Block (die Seite zählt ab 0)
@@ -71,6 +72,14 @@ final class LiveStream {
 
     long ageNanos() {
         return System.nanoTime() - createdNanos;
+    }
+
+    boolean systemAudio() {
+        return systemAudio;
+    }
+
+    void setSystemAudio(boolean systemAudio) {
+        this.systemAudio = systemAudio;
     }
 
     synchronized boolean isEnded() {

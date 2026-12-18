@@ -58,6 +58,12 @@ wird beim nächsten `/music share` ersetzt und endet, wenn der Spieler die Grupp
 und einer Hilfe-Rubrik) und hat einen **Lautstärkeregler** (0–200 %, auch während der Übertragung verstellbar, mit Pegelanzeige und „Zu laut“-Warnung).
 Der Regler wirkt zusätzlich zu `/music volume` der Gruppe.
 
+**Niemand hört sich doppelt:** Wer den **ganzen PC-Ton** teilt (Bildschirm/Systemton, Stereomix), nimmt die Stimmen der Gruppe mit auf, die er in
+Minecraft hört – sie kämen verzögert zurück. Deshalb hört der Teilende die anderen im Voice Chat **nicht**, solange er so überträgt (Gruppen- und
+Nähe-Stimmen werden für ihn abgebrochen, unsere Musik nicht). Die Seite erkennt selbst, ob ein **Browser-Tab** geteilt wird – dann ist nichts
+stummgeschaltet und er hört die Gruppe normal. Sobald die Übertragung endet (oder der Browser nichts mehr sendet), hört er alle sofort wieder.
+Abschaltbar mit `webshare.mute-sharer-voices: false`.
+
 **Piepton/Rückkopplung vermeiden:** Wer überträgt, bekommt den Live-Stream selbst nicht zurückgespielt (sonst würde sein PC ihn über den
 Systemton wieder aufnehmen). Trotzdem gilt: Beim Teilen des **gesamten Bildschirms/Systemtons** wird alles aus Minecraft mit übertragen,
 auch die Stimmen der Gruppe. Am saubersten ist es, nur den **Tab** mit der Musik zu teilen.
