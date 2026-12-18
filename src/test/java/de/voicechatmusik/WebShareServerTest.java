@@ -226,7 +226,7 @@ class WebShareServerTest {
                 "Hallo <b>Anna</b>", "„Bandraum“", "Du musst nichts installieren",
                 "Tab-Audio teilen", "Systemaudio teilen", "Chrome-Tab", "Ton teilen",   // Anleitung + Bild
                 "id=\"volume\"", "type=\"range\"", "max=\"200\"",                    // Lautstärkeregler
-                "Firefox", "Handy", "Häufige Fragen", "Link kopieren"}) {
+                "Firefox", "Handy", "Häufige Fragen", "Link kopieren", "iTunes", "music.apple.com"}) {
             assertTrue(body.contains(must), "Seite enthält nicht: " + must);
         }
     }
