@@ -35,3 +35,6 @@ webshare:
   # Optional: eigenes Zertifikat (PKCS12-Datei im Plugin-Ordner) statt des automatisch erzeugten
   ssl-keystore: ""
   ssl-keystore-password: ""
+  # Wer den GANZEN PC-Ton teilt (nicht nur einen Browser-Tab), nimmt die Stimmen der Gruppe mit auf, und alle würden sich doppelt hören.
+  # Deshalb hört der Teilende die anderen im Voice Chat nicht, solange er so überträgt. (Bei einem Browser-Tab bleibt alles normal.)
+  mute-sharer-voices: true

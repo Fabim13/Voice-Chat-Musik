@@ -217,13 +217,18 @@ final class WebShareServer {
         }
         long seq = -1;
         String query = ex.getRequestURI().getRawQuery();
-        if (query != null && query.startsWith("seq=")) {
+        String seqText = queryParam(query, "seq");
+        if (seqText != null) {
             try {
-                seq = Long.parseLong(query.substring(4));
+                seq = Long.parseLong(seqText);
             } catch (NumberFormatException e) {
                 text(ex, 400, "Ungültige Blocknummer");
                 return;
             }
+        }
+        if (!stream.isConnected()) {
+            // Was wird geteilt? Nur ein Browser-Tab enthält keine Minecraft-Stimmen; alles andere (oder unbekannt) schon.
+            stream.setSystemAudio(!"tab".equals(queryParam(query, "src")));
         }
         if (seq >= 0) {
             stream.push(seq, body);
@@ -240,6 +245,19 @@ final class WebShareServer {
             }
         }
         ex.sendResponseHeaders(204, -1);
+    }
+
+    static String queryParam(String query, String name) {
+        if (query == null) {
+            return null;
+        }
+        for (String part : query.split("&")) {
+            int eq = part.indexOf('=');
+            if (eq > 0 && part.substring(0, eq).equals(name)) {
+                return part.substring(eq + 1);
+            }
+        }
+        return null;
     }
 
     private static byte[] readLimited(InputStream in, int max) throws IOException {

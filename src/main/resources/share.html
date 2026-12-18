@@ -90,6 +90,9 @@
       <li><b>Diesen Tab nicht schließen.</b> Du kannst ihn aber im Hintergrund lassen und ganz normal Minecraft spielen.</li>
       <li>Du hörst deine Musik wie gewohnt an deinem PC. Die anderen hören sie im Voice Chat.</li>
     </ol>
+    <p id="muted-note" class="box info" hidden>🔇 <b>Du hörst die anderen im Voice Chat gerade nicht.</b> Das ist Absicht: Weil du deinen ganzen PC-Ton teilst, würden sonst ihre Stimmen mit aufgenommen, und alle in der Gruppe würden sich doppelt hören.
+      <b>Tipp:</b> Teile nur einen <b>Browser-Tab</b> (z. B. music.apple.com), dann hörst du die Gruppe ganz normal.</p>
+    <p id="tab-note" class="box info" hidden>🎧 Du kannst die Gruppe weiter <b>ganz normal hören und mit ihr sprechen</b>, weil nur dieser Tab geteilt wird.</p>
     <p id="silent" class="box warn" hidden><b>Es kommt noch kein Ton an.</b> Läuft deine Musik gerade? Falls ja: Hast du beim Teilen den Haken bei
       <span class="hot">Tab-Audio teilen</span> bzw. <span class="hot">Systemaudio teilen</span> gesetzt? Wenn nicht, klicke auf „Beenden“ und starte neu.</p>
     <p><button id="stop" class="red big">⏹ Übertragung beenden</button></p>
@@ -101,7 +104,7 @@
     <h2>1. Was möchtest du teilen?</h2>
     <div class="cards">
       <button class="card on" data-mode="tab" aria-pressed="true">🌐 Musik in einem Browser-Tab<small>z. B. YouTube, Spotify Web, SoundCloud, <b>Apple Music (music.apple.com)</b>. <b>Empfohlen</b> – am einfachsten und am saubersten.</small></button>
-      <button class="card" data-mode="pc" aria-pressed="false">🖥️ Ton aus einem Programm<small>z. B. <b>iTunes</b>, die Spotify-App oder VLC. Nur unter <b>Windows</b>. Überträgt den ganzen PC-Ton.</small></button>
+      <button class="card" data-mode="pc" aria-pressed="false">🖥️ Ton aus einem Programm<small>z. B. <b>iTunes</b>, die Spotify-App oder VLC. Nur unter <b>Windows</b>. Überträgt den ganzen PC-Ton. Du hörst dabei die Gruppe nicht.</small></button>
     </div>
 
     <h2>2. So geht es – Schritt für Schritt</h2>
@@ -146,7 +149,7 @@
           <li><b>Auf dem Mac</b> gibt es diese Variante nicht: Dort geht es nur mit einem Browser-Tab, also mit <b>music.apple.com</b>.</li>
         </ul>
       </div>
-      <p class="note"><b>Achtung:</b> So wird <u>alles</u> übertragen, was dein PC abspielt – auch Minecraft und die Stimmen deiner Gruppe. Wenn möglich, nimm lieber „Browser-Tab“ (siehe oben).</p>
+      <p class="note"><b>Achtung:</b> So wird <u>alles</u> übertragen, was dein PC abspielt – auch Minecraft. Damit sich in der Gruppe niemand <b>doppelt hört</b>, hörst du die anderen im Voice Chat <b>nicht</b>, solange du so teilst. Wenn du die Gruppe weiter hören möchtest, nimm „Browser-Tab“ (siehe oben).</p>
     </div>
 
     <p><button id="start" class="big">▶ Ton teilen</button></p>
@@ -182,6 +185,12 @@
       <li>Teile nur den <b>Browser-Tab</b> mit der Musik, nicht den ganzen Bildschirm.</li>
       <li>Du bekommst die Übertragung selbst nicht zurückgespielt – das ist gewollt. Hörst du trotzdem ein Echo, stelle die Lautstärke weiter nach links.</li>
     </ul>
+    <h3>Warum höre ich die anderen nicht mehr?</h3>
+    <ul>
+      <li>Du teilst deinen <b>ganzen PC-Ton</b>. Darin wären auch die Stimmen der Gruppe, die du in Minecraft hörst. Sie würden verzögert zurückgeschickt, und alle würden sich <b>doppelt hören</b>. Darum hörst du die Gruppe in dieser Zeit nicht.</li>
+      <li>Willst du die anderen hören und mit ihnen reden, teile nur den <b>Browser-Tab</b> mit der Musik. Dann ist nichts stummgeschaltet.</li>
+      <li>Nach dem Beenden der Übertragung hörst du die Gruppe sofort wieder.</li>
+    </ul>
     <h3>Ich sehe den Haken „Tab-Audio teilen“ nicht</h3>
     <ul>
       <li>Er erscheint nur in <b>Chrome und Edge am Computer</b>, und nur wenn du oben <span class="key">Chrome-Tab</span> bzw. <span class="key">Gesamter Bildschirm</span> gewählt hast – nicht bei „Fenster“.</li>
@@ -214,7 +223,7 @@
     </ol>
     <p><button id="devload" class="grey">Geräte laden</button></p>
     <p id="devrow" hidden><select id="devsel" style="max-width:100%;padding:.6rem;font-size:1rem" aria-label="Audiogerät"></select> <button id="devgo">Dieses Gerät übertragen</button></p>
-    <p class="note">Ein normales Mikrofon überträgt nur deine Stimme, nicht die Musik.</p>
+    <p class="note">Ein normales Mikrofon überträgt nur deine Stimme, nicht die Musik. Bei „Stereomix“ wird der ganze PC-Ton übertragen – dann hörst du die Gruppe nicht, damit sich niemand doppelt hört.</p>
   </details>
 </main>
 <script>
@@ -228,7 +237,7 @@
   const hasDisplayAudio = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
 
   let running = false, ctx = null, stream = null, queue = [], failures = 0, seq = 0, inflight = 0;
-  let volGain = null, soundHeard = false, silentTimer = null, mode = 'tab', setupAllowed = true;
+  let volGain = null, soundHeard = false, silentTimer = null, mode = 'tab', setupAllowed = true, srcKind = 'system';
   const MAX_INFLIGHT = 6;
 
   // ---------- Anzeige ----------
@@ -316,7 +325,7 @@
   async function sendBlock(item) {
     for (let attempt = 0; attempt < 3 && running; attempt++) {
       try {
-        const r = await fetch(base + '/audio?seq=' + item.seq, { method: 'POST', body: item.block, cache: 'no-store',
+        const r = await fetch(base + '/audio?seq=' + item.seq + '&src=' + srcKind, { method: 'POST', body: item.block, cache: 'no-store',
           headers: { 'Content-Type': 'application/octet-stream' } });
         if (r.status === 204) { failures = 0; return; }
         if (r.status === 403) { finish(await r.text(), 'err'); return; }
@@ -376,8 +385,12 @@
     }
     registerProcessor('p', P);`;
 
-  async function begin(media) {
+  async function begin(media, kind) {
     stream = media;
+    // Wird nur ein Browser-Tab geteilt, enthält der Ton keine Minecraft-Stimmen. Alles andere (Bildschirm, Gerät) schon.
+    const vt = media.getVideoTracks()[0];
+    const surface = vt && vt.getSettings ? vt.getSettings().displaySurface : undefined;
+    srcKind = kind || (surface === 'browser' ? 'tab' : 'system');
     const audio = media.getAudioTracks();
     if (!audio.length) {
       media.getTracks().forEach(t => t.stop()); stream = null;
@@ -409,6 +422,8 @@
     };
     audio[0].onended = () => { fetch(base + '/stop', { method: 'POST', keepalive: true }).catch(() => {}); finish('Das Teilen wurde beendet.', 'info'); };
     message('');
+    $('muted-note').hidden = srcKind === 'tab';
+    $('tab-note').hidden = srcKind !== 'tab';
     show('live');
     clearTimeout(silentTimer);
     silentTimer = setTimeout(() => { if (running && !soundHeard) $('silent').hidden = false; }, 8000);
@@ -463,7 +478,7 @@
       const media = await navigator.mediaDevices.getUserMedia({
         audio: { deviceId: { exact: $('devsel').value }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 }
       });
-      await begin(media);
+      await begin(media, 'device');
     } catch (e) { fail(e); }
   };
 
