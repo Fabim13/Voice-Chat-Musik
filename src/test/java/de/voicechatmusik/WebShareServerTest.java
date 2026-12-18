@@ -224,9 +224,9 @@ class WebShareServerTest {
         String body = get("/s/" + s.token()).body();
         for (String must : new String[]{
                 "Hallo <b>Anna</b>", "„Bandraum“", "Du musst nichts installieren",
-                "Tab-Audio teilen", "Systemaudio teilen", "Chrome-Tab", "Ton teilen",   // Anleitung + Bild
+                "Tab-Audio teilen", "Audio teilen", "Chrome-Tab", "Ton teilen",   // Anleitung + Bild
                 "id=\"volume\"", "type=\"range\"", "max=\"200\"",                    // Lautstärkeregler
-                "Firefox", "Handy", "Häufige Fragen", "Link kopieren", "iTunes", "music.apple.com", "doppelt hört", "Warum höre ich die anderen nicht mehr"}) {
+                "Firefox", "Handy", "Häufige Fragen", "Link kopieren", "iTunes", "music.apple.com", "doppelt hören", "Gesamter Bildschirm", "iTunes-Fenster"}) {
             assertTrue(body.contains(must), "Seite enthält nicht: " + must);
         }
     }
@@ -248,5 +248,78 @@ class WebShareServerTest {
         // später kann die Quelle nicht mehr umgestellt werden
         assertEquals(204, post("/s/" + pc.token() + "/audio?seq=1&src=tab", new byte[9600]).statusCode());
         assertTrue(pc.systemAudio());
+    }
+
+    private WebShareServer serverWith(WholePcAudio mode) throws Exception {
+        WebShareServer srv = new WebShareServer("127.0.0.1", 0, null, x -> null, () -> mode);
+        srv.start();
+        return srv;
+    }
+
+    private HttpResponse<String> postTo(WebShareServer srv, String path, byte[] body) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + srv.port() + path))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void wholePcAudioIsRejectedInBlockModeButTabAndWindowAreFine() throws Exception {
+        WebShareServer srv = serverWith(WholePcAudio.BLOCK);
+        try {
+            for (String src : new String[]{"tab", "window"}) {
+                LiveStream ok = srv.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
+                assertEquals(204, postTo(srv, "/s/" + ok.token() + "/audio?seq=0&src=" + src, new byte[9600]).statusCode(), src);
+                assertFalse(ok.systemAudio(), src + " enthält keine Minecraft-Stimmen");
+            }
+            for (String query : new String[]{"?seq=0&src=system", "?seq=0&src=device", "?seq=0"}) {
+                LiveStream bad = srv.create(UUID.randomUUID(), "B", UUID.randomUUID(), "G", null);
+                HttpResponse<String> r = postTo(srv, "/s/" + bad.token() + "/audio" + query, new byte[9600]);
+                assertEquals(403, r.statusCode(), query);
+                assertTrue(r.body().contains("doppelt"), "Erklärung für den Nutzer: " + r.body());
+                assertTrue(bad.isEnded());
+                assertEquals(0, bad.bufferedBytes(), "abgelehnter Ton wird nicht eingereiht");
+            }
+        } finally {
+            srv.stop();
+        }
+    }
+
+    @Test
+    void muteAndAllowModesAcceptWholePcAudio() throws Exception {
+        for (WholePcAudio mode : new WholePcAudio[]{WholePcAudio.MUTE, WholePcAudio.ALLOW}) {
+            WebShareServer srv = serverWith(mode);
+            try {
+                LiveStream s = srv.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
+                assertEquals(204, postTo(srv, "/s/" + s.token() + "/audio?seq=0&src=system", new byte[9600]).statusCode(), mode.name());
+                assertTrue(s.systemAudio());
+            } finally {
+                srv.stop();
+            }
+        }
+    }
+
+    @Test
+    void pageKnowsTheConfiguredModeAndAsksOnlyForTabAndWindowAudioWhenBlocked() throws Exception {
+        for (WholePcAudio mode : WholePcAudio.values()) {
+            WebShareServer srv = serverWith(mode);
+            try {
+                LiveStream s = srv.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
+                String page = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + srv.port() + "/s/" + s.token())).build(),
+                        HttpResponse.BodyHandlers.ofString()).body();
+                assertTrue(page.contains("const WHOLE_PC = '" + mode.id() + "'"), mode.name());
+                assertFalse(page.contains("{{"), "alle Platzhalter ersetzt");
+                assertTrue(page.contains("windowAudio: 'window'"));
+            } finally {
+                srv.stop();
+            }
+        }
+    }
+
+    @Test
+    void wholePcAudioConfigParsing() {
+        assertEquals(WholePcAudio.BLOCK, WholePcAudio.parse(null));
+        assertEquals(WholePcAudio.BLOCK, WholePcAudio.parse("quatsch"));
+        assertEquals(WholePcAudio.MUTE, WholePcAudio.parse(" Mute "));
+        assertEquals(WholePcAudio.ALLOW, WholePcAudio.parse("ALLOW"));
+        assertEquals(WholePcAudio.BLOCK, WholePcAudio.parse("block"));
     }
 }

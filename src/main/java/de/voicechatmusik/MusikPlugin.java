@@ -28,6 +28,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
     private LavaSupport lava;
     private WebShareServer web;
     private String webPublicUrl;
+    private volatile WholePcAudio wholePc = WholePcAudio.BLOCK;
     private String webScheme = "https";
     private int webPort;
     private volatile Path musicDir;
@@ -52,7 +53,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             return;
         }
         service.registerPlugin(new MusikVoicechatPlugin(manager));
-        manager.voiceMute().setEnabled(getConfig().getBoolean("webshare.mute-sharer-voices", true));
+        applyWholePcPolicy();
         startWebShare();
 
         getServer().getScheduler().runTaskTimer(this, manager::tick, 20L, 20L);
@@ -71,6 +72,11 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
         if (lava != null) {
             lava.shutdown();
         }
+    }
+
+    private void applyWholePcPolicy() {
+        wholePc = WholePcAudio.parse(getConfig().getString("webshare.whole-pc-audio", "block"));
+        manager.voiceMute().setEnabled(wholePc == WholePcAudio.MUTE);
     }
 
     private void startWebShare() {
@@ -93,7 +99,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 ssl = SelfSignedCert.loadOrCreate(getDataFolder().toPath().resolve("webshare-selfsigned.p12"));
                 mode = "https (automatisch erzeugtes Zertifikat)";
             }
-            web = new WebShareServer(getConfig().getString("webshare.bind", "0.0.0.0"), port, ssl, this::onShareConnect);
+            web = new WebShareServer(getConfig().getString("webshare.bind", "0.0.0.0"), port, ssl, this::onShareConnect, () -> wholePc);
             web.start();
             String url = getConfig().getString("webshare.public-url", "");
             webPublicUrl = url == null || url.isBlank() ? null : url.replaceAll("/+$", "");
@@ -144,7 +150,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             return "Die Musik-Sitzung wurde beendet. Gib im Spiel erneut /music share ein.";
         }
         stream.session().playNow(Track.ofLive(stream));
-        if (stream.systemAudio() && manager.voiceMute().isEnabled()) {
+        if (stream.systemAudio() && wholePc == WholePcAudio.MUTE) {
             manager.voiceMute().register(stream);
             getServer().getScheduler().runTask(this, () -> {
                 Player p = getServer().getPlayer(stream.playerId());
@@ -179,7 +185,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 return true;
             }
             reloadConfig();
-            manager.voiceMute().setEnabled(getConfig().getBoolean("webshare.mute-sharer-voices", true));
+            applyWholePcPolicy();
             musicDir = getDataFolder().toPath().resolve(getConfig().getString("music-folder", "music")).normalize();
             sender.sendMessage(Component.text("[Musik] Konfiguration neu geladen (" + listFiles().size() + " Titel im Musik-Ordner).", NamedTextColor.YELLOW));
             return true;

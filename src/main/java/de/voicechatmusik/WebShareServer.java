@@ -47,6 +47,7 @@ final class WebShareServer {
     private final String page;
     private final Map<String, LiveStream> streams = new ConcurrentHashMap<>();
     private final Function<LiveStream, String> onConnect;
+    private final java.util.function.Supplier<WholePcAudio> wholePc;
     private final ScheduledExecutorService cleaner = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "VoiceChatMusik-WebShare-Cleaner");
         t.setDaemon(true);
@@ -58,7 +59,13 @@ final class WebShareServer {
      * @param onConnect wird beim ersten Audio-Block aufgerufen; gibt null zurück (ok) oder eine Fehlermeldung (Ablehnung).
      */
     WebShareServer(String bind, int port, SSLContext ssl, Function<LiveStream, String> onConnect) throws IOException {
+        this(bind, port, ssl, onConnect, () -> WholePcAudio.ALLOW);
+    }
+
+    WebShareServer(String bind, int port, SSLContext ssl, Function<LiveStream, String> onConnect,
+                   java.util.function.Supplier<WholePcAudio> wholePc) throws IOException {
         this.onConnect = onConnect;
+        this.wholePc = wholePc;
         try (InputStream in = WebShareServer.class.getResourceAsStream("/share.html")) {
             this.page = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
@@ -168,7 +175,7 @@ final class WebShareServer {
                     html(ex, 404, "<!doctype html><meta charset=utf-8><title>Abgelaufen</title><body style=\"font-family:sans-serif;padding:2rem\">"
                             + "<h2>Dieser Link ist abgelaufen.</h2><p>Gib im Spiel erneut <code>/music share</code> ein.</p>");
                 } else {
-                    html(ex, 200, page.replace("{{GROUP}}", escape(stream.groupName())).replace("{{PLAYER}}", escape(stream.playerName())));
+                    html(ex, 200, page.replace("{{GROUP}}", escape(stream.groupName())).replace("{{PLAYER}}", escape(stream.playerName())).replace("{{WHOLEPC}}", wholePc.get().id()));
                 }
                 return;
             }
@@ -228,7 +235,15 @@ final class WebShareServer {
         }
         if (!stream.isConnected()) {
             // Was wird geteilt? Nur ein Browser-Tab enthält keine Minecraft-Stimmen; alles andere (oder unbekannt) schon.
-            stream.setSystemAudio(!"tab".equals(queryParam(query, "src")));
+            String src = queryParam(query, "src");
+            stream.setSystemAudio(!("tab".equals(src) || "window".equals(src)));
+            if (stream.systemAudio() && wholePc.get() == WholePcAudio.BLOCK) {
+                stream.end();
+                streams.remove(stream.token());
+                text(ex, 403, "Der ganze PC-Ton ist auf diesem Server nicht erlaubt, weil sich sonst alle doppelt hören würden. "
+                        + "Bitte teile einen Browser-Tab oder ein einzelnes Fenster.");
+                return;
+            }
         }
         if (seq >= 0) {
             stream.push(seq, body);
