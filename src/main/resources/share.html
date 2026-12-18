@@ -3,97 +3,319 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ton in den Voice Chat teilen</title>
+<title>Musik für deine Gruppe teilen</title>
 <style>
-  body { font-family: system-ui, sans-serif; background:#15171c; color:#e8eaed; margin:0; display:grid; place-items:center; min-height:100vh; }
-  main { max-width: 34rem; padding: 2rem; }
-  h1 { font-size: 1.4rem; margin-top:0; }
-  button { font-size:1.05rem; padding:.7rem 1.4rem; border:0; border-radius:.5rem; cursor:pointer; background:#3b82f6; color:#fff; }
-  button.stop { background:#dc2626; }
+  :root { --bg:#14161b; --card:#1d2027; --line:#343945; --text:#f1f3f6; --muted:#b4bac6; --blue:#4c8dff; --green:#34d399; --red:#f87171; --yellow:#facc15; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:18px/1.6 system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 .5rem; }
+  h2 { font-size: 1.3rem; margin: 1.8rem 0 .6rem; }
+  p { margin: .5rem 0; }
+  b { color: #fff; }
+  .lead { font-size: 1.1rem; color: var(--muted); }
+  .box { background:var(--card); border:2px solid var(--line); border-radius:1rem; padding:1rem 1.2rem; margin:1.2rem 0; }
+  .box.warn { border-color: var(--yellow); background:#2b2610; }
+  .box.err  { border-color: var(--red);    background:#2e1717; }
+  .box.live { border-color: var(--green);  background:#10271f; }
+  .box.info { border-color: var(--blue);   background:#14223a; }
+  button { font: inherit; cursor:pointer; border:0; border-radius:.8rem; padding:.8rem 1.4rem; min-height:3rem; color:#fff; background:var(--blue); font-weight:600; }
+  button:hover { filter:brightness(1.12); }
+  button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid var(--yellow); outline-offset:2px; }
   button:disabled { opacity:.5; cursor:default; }
-  .meter { height:.7rem; background:#2a2d35; border-radius:.35rem; overflow:hidden; margin:1rem 0 .4rem; }
-  .meter > div { height:100%; width:0; background:#22c55e; transition: width .08s linear; }
-  #status { min-height:1.5rem; }
-  .err { color:#f87171; } .ok { color:#4ade80; }
-  ol { padding-left:1.2rem; color:#aeb4bf; } code { background:#2a2d35; padding:.1rem .35rem; border-radius:.25rem; }
+  button.big { font-size:1.35rem; padding:1rem 2rem; width:100%; }
+  button.red { background:#dc2626; }
+  button.grey { background:#3a3f4b; }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; }
+  @media (max-width:36rem) { .cards { grid-template-columns:1fr; } }
+  .card { text-align:left; background:var(--card); border:3px solid var(--line); font-weight:600; padding:1rem; border-radius:1rem; }
+  .card small { display:block; font-weight:400; color:var(--muted); margin-top:.2rem; }
+  .card.on { border-color:var(--blue); background:#14223a; }
+  ol.steps { list-style:none; counter-reset:s; padding:0; margin:.5rem 0; }
+  ol.steps > li { counter-increment:s; position:relative; padding:.35rem 0 .35rem 3.2rem; margin:.4rem 0; min-height:2.6rem; }
+  ol.steps > li::before { content:counter(s); position:absolute; left:0; top:.2rem; width:2.3rem; height:2.3rem; border-radius:50%; background:var(--blue); color:#fff; font-weight:700; display:grid; place-items:center; }
+  .key { background:#2f3440; border:1px solid #4a5160; border-radius:.4rem; padding:.05rem .45rem; font-weight:600; white-space:nowrap; }
+  .hot { background:#3b3410; border:2px solid var(--yellow); border-radius:.4rem; padding:.05rem .45rem; font-weight:700; color:#fff; }
+  /* Nachgebautes Browser-Fenster */
+  .mock { background:#202124; border:2px solid #5f6368; border-radius:.8rem; padding:.9rem; margin:1rem 0; font-size:.95rem; color:#e8eaed; }
+  .mock .title { font-weight:600; margin-bottom:.6rem; }
+  .mock .tabs { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:.7rem; }
+  .mock .tabs span { padding:.35rem .7rem; border-radius:.5rem; background:#35363a; }
+  .mock .tabs span.on { background:#8ab4f8; color:#202124; font-weight:700; }
+  .mock .pick { background:#35363a; border-radius:.5rem; padding:.5rem .7rem; margin-bottom:.7rem; }
+  .mock .pick.on { outline:3px solid var(--yellow); }
+  .mock .check { display:flex; align-items:center; gap:.6rem; padding:.5rem .7rem; border:3px solid var(--yellow); border-radius:.5rem; background:#3b3410; font-weight:700; }
+  .mock .check i { display:inline-grid; place-items:center; width:1.4rem; height:1.4rem; border-radius:.3rem; background:#8ab4f8; color:#202124; font-style:normal; }
+  .mock .btns { display:flex; justify-content:flex-end; gap:.5rem; margin-top:.7rem; }
+  .mock .btns span { padding:.4rem 1rem; border-radius:2rem; background:#35363a; }
+  .mock .btns span.go { background:#8ab4f8; color:#202124; font-weight:700; outline:3px solid var(--yellow); }
+  .note { color:var(--muted); font-size:.95rem; }
+  /* Pegel */
+  .meter { height:1.2rem; background:#2a2e37; border-radius:.6rem; overflow:hidden; border:1px solid var(--line); }
+  .meter > div { height:100%; width:0; background:var(--green); transition:width .08s linear, background .2s; }
+  .meter > div.mid { background:var(--yellow); } .meter > div.hot { background:var(--red); }
+  .volrow { display:flex; align-items:center; gap:.6rem; margin:.6rem 0; }
+  .volrow input[type=range] { flex:1; height:2.2rem; accent-color:var(--blue); }
+  .volrow button { min-width:3rem; padding:.5rem; }
+  .volval { min-width:4.5rem; text-align:right; font-weight:700; font-size:1.25rem; }
+  details { background:var(--card); border:2px solid var(--line); border-radius:1rem; padding:.2rem 1.2rem; margin:1rem 0; }
+  summary { cursor:pointer; font-weight:600; padding:.8rem 0; }
+  details[open] summary { border-bottom:1px solid var(--line); margin-bottom:.5rem; }
+  code { background:#2f3440; padding:.05rem .4rem; border-radius:.3rem; }
+  .big-ok { font-size:1.6rem; font-weight:800; color:var(--green); margin:0 0 .3rem; }
+  [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>🎵 Ton in den Voice Chat teilen</h1>
-  <p>Hallo <b>{{PLAYER}}</b>! Alles, was du hier teilst, hört die Voice-Chat-Gruppe <b>{{GROUP}}</b>.</p>
-  <div id="ffnote" hidden style="background:#3b2f12;border:1px solid #a16207;border-radius:.5rem;padding:.8rem 1rem;margin:1rem 0">
-    <b>Du nutzt Firefox.</b> Firefox kann den Ton von Bildschirm oder Tab nicht teilen (das kann nur Chrome oder Edge).
-    Du hast zwei Möglichkeiten: Öffne diesen Link in <b>Chrome/Edge</b> – oder übertrage unten ein <b>Audiogerät</b> (z. B. „Stereo Mix“).
-  </div>
-  <ol id="steps">
-    <li>Klicke auf „Ton teilen“.</li>
-    <li>Wähle <b>Chrome-Tab</b> (nur dieser Tab, z. B. YouTube/Spotify Web) oder <b>Gesamter Bildschirm</b> (kompletter Windows-Sound).</li>
-    <li>Aktiviere unten im Fenster <b>„Tab-Audio teilen“</b> bzw. <b>„Systemaudio teilen“</b>.</li>
-  </ol>
-  <p><button id="start">Ton teilen</button> <button id="stop" class="stop" hidden>Beenden</button></p>
-  <div class="meter"><div id="level"></div></div>
-  <div id="status"></div>
-  <details id="devbox" style="margin-top:1rem">
-    <summary style="cursor:pointer;color:#aeb4bf">Firefox oder kein Ton? Stattdessen ein Audiogerät teilen</summary>
-    <p style="color:#aeb4bf;font-size:.9rem">Firefox kann den Ton von Bildschirm/Tab nicht teilen (das kann nur Chrome/Edge). Als Ausweg kannst du ein Audiogerät
-      übertragen, das den Windows-Sound enthält, z. B. <b>„Stereo Mix“</b> (Windows-Soundeinstellungen → Aufnahme → Rechtsklick → „Deaktivierte Geräte anzeigen“ → aktivieren)
-      oder ein virtuelles Kabel wie „CABLE Output“. Ein normales Mikrofon überträgt natürlich nur deine Stimme.</p>
-    <p><button id="devload">Geräte laden</button></p>
-    <p id="devrow" hidden><select id="devsel" style="max-width:100%;padding:.4rem"></select> <button id="devgo">Dieses Gerät übertragen</button></p>
+  <h1>🎵 Musik für deine Gruppe teilen</h1>
+  <p class="lead">Hallo <b>{{PLAYER}}</b>! Hier schickst du Musik oder Ton von deinem Computer an deine Voice-Chat-Gruppe <b>„{{GROUP}}“</b>.
+    Alle in der Gruppe hören dann mit – direkt in Minecraft. <b>Du musst nichts installieren.</b></p>
+
+  <!-- Wird bei Handy, Firefox, Safari … angezeigt -->
+  <section id="unsupported" class="box warn" hidden aria-live="polite">
+    <h2 style="margin-top:0" id="unsupported-title"></h2>
+    <p id="unsupported-text"></p>
+    <p><button id="copylink" class="grey">📋 Link kopieren</button> <span id="copied" class="note" hidden>✔ Kopiert!</span></p>
+    <p class="note">So geht es weiter: Öffne <b>Google Chrome</b> oder <b>Microsoft Edge</b> auf deinem Computer, klicke oben in die Adresszeile,
+      drücke <span class="key">Strg</span> + <span class="key">V</span> (fügt den Link ein) und dann <span class="key">Enter</span>.</p>
+  </section>
+
+  <!-- Wird angezeigt, solange du überträgst -->
+  <section id="live" class="box live" hidden aria-live="polite">
+    <p class="big-ok">✔ Du überträgst gerade</p>
+    <p>Die Gruppe hört jetzt alles, was in dem geteilten Tab bzw. auf deinem PC abgespielt wird.</p>
+    <ol class="steps">
+      <li><b>Starte deine Musik</b> (oder lass sie weiterlaufen). Der Balken unten muss sich bewegen.</li>
+      <li><b>Diesen Tab nicht schließen.</b> Du kannst ihn aber im Hintergrund lassen und ganz normal Minecraft spielen.</li>
+      <li>Du hörst deine Musik wie gewohnt an deinem PC. Die anderen hören sie im Voice Chat.</li>
+    </ol>
+    <p id="silent" class="box warn" hidden><b>Es kommt noch kein Ton an.</b> Läuft deine Musik gerade? Falls ja: Hast du beim Teilen den Haken bei
+      <span class="hot">Tab-Audio teilen</span> bzw. <span class="hot">Systemaudio teilen</span> gesetzt? Wenn nicht, klicke auf „Beenden“ und starte neu.</p>
+    <p><button id="stop" class="red big">⏹ Übertragung beenden</button></p>
+  </section>
+
+  <section id="setup">
+    <div id="msg" class="box" hidden role="alert" aria-live="assertive"></div>
+
+    <h2>1. Was möchtest du teilen?</h2>
+    <div class="cards">
+      <button class="card on" data-mode="tab" aria-pressed="true">🌐 Musik in einem Browser-Tab<small>z. B. YouTube, Spotify Web, SoundCloud. <b>Empfohlen</b> – am einfachsten und am saubersten.</small></button>
+      <button class="card" data-mode="pc" aria-pressed="false">🖥️ Ton aus einem Programm<small>z. B. die Spotify-App oder VLC. Nur unter <b>Windows</b>. Überträgt den ganzen PC-Ton.</small></button>
+    </div>
+
+    <h2>2. So geht es – Schritt für Schritt</h2>
+
+    <div id="how-tab">
+      <ol class="steps">
+        <li>Öffne in Chrome oder Edge einen <b>neuen Tab</b> und starte dort deine Musik (z. B. auf YouTube). Sie darf schon laufen.</li>
+        <li>Komm zurück zu <b>diesem</b> Tab und klicke unten auf den großen blauen Knopf <span class="hot">▶ Ton teilen</span>.</li>
+        <li>Es öffnet sich ein <b>kleines Fenster</b> (siehe Bild unten). Klicke oben auf <span class="key">Chrome-Tab</span> (in Edge: <span class="key">Browser-Tab</span>) und dann auf den Tab mit deiner <b>Musik</b>.</li>
+        <li>Setze ganz unten den Haken bei <span class="hot">Tab-Audio teilen</span>. <b>Das ist das Wichtigste!</b> Ohne diesen Haken kommt kein Ton an.</li>
+        <li>Klicke auf <span class="key">Teilen</span>. Fertig! Oben erscheint ein grüner Kasten „Du überträgst gerade“.</li>
+      </ol>
+      <div class="mock" aria-label="So sieht das Fenster aus">
+        <div class="title">🖼️ So sieht das Fenster in deinem Browser ungefähr aus:</div>
+        <div class="tabs"><span>Gesamter Bildschirm</span><span>Fenster</span><span class="on">Chrome-Tab ← hier klicken</span></div>
+        <div class="pick on">▶ „Meine Lieblingsmusik – YouTube“ ← diesen Tab mit der Musik auswählen</div>
+        <div class="check"><i>✔</i> Tab-Audio teilen ← <u>hier den Haken setzen!</u></div>
+        <div class="btns"><span>Abbrechen</span><span class="go">Teilen ← zuletzt hier klicken</span></div>
+      </div>
+    </div>
+
+    <div id="how-pc" hidden>
+      <ol class="steps">
+        <li>Starte deine Musik in dem Programm (z. B. Spotify). Sie darf schon laufen.</li>
+        <li>Klicke unten auf den großen blauen Knopf <span class="hot">▶ Ton teilen</span>.</li>
+        <li>Es öffnet sich ein <b>kleines Fenster</b> (siehe Bild unten). Klicke oben auf <span class="key">Gesamter Bildschirm</span> und dann auf das Bild deines Bildschirms.</li>
+        <li>Setze ganz unten den Haken bei <span class="hot">Systemaudio teilen</span>. <b>Das ist das Wichtigste!</b> Ohne diesen Haken kommt kein Ton an.</li>
+        <li>Klicke auf <span class="key">Teilen</span>. Fertig! Oben erscheint ein grüner Kasten „Du überträgst gerade“.</li>
+      </ol>
+      <div class="mock" aria-label="So sieht das Fenster aus">
+        <div class="title">🖼️ So sieht das Fenster in deinem Browser ungefähr aus:</div>
+        <div class="tabs"><span class="on">Gesamter Bildschirm ← hier klicken</span><span>Fenster</span><span>Chrome-Tab</span></div>
+        <div class="pick on">🖥️ „Bildschirm 1“ ← diesen Bildschirm auswählen</div>
+        <div class="check"><i>✔</i> Systemaudio teilen ← <u>hier den Haken setzen!</u></div>
+        <div class="btns"><span>Abbrechen</span><span class="go">Teilen ← zuletzt hier klicken</span></div>
+      </div>
+      <p class="note"><b>Achtung:</b> So wird <u>alles</u> übertragen, was dein PC abspielt – auch Minecraft und die Stimmen deiner Gruppe. Wenn möglich, nimm lieber „Browser-Tab“ (siehe oben).</p>
+    </div>
+
+    <p><button id="start" class="big">▶ Ton teilen</button></p>
+    <p class="note" style="text-align:center">Du siehst danach eine Leiste „… gibt deinen Bildschirm/Tab frei“. Das ist normal. Klicke dort <b>nicht</b> auf „Freigabe beenden“.</p>
+  </section>
+
+  <section class="box" id="volbox" aria-labelledby="voltitle">
+    <h2 id="voltitle" style="margin-top:0">🔊 Lautstärke für die Gruppe</h2>
+    <p>Hier stellst du ein, <b>wie laut die anderen deine Musik hören</b>. Das kannst du auch während der Übertragung ändern.</p>
+    <div class="volrow">
+      <button id="volminus" class="grey" aria-label="Leiser">−</button>
+      <input id="volume" type="range" min="0" max="200" step="5" value="100" aria-label="Lautstärke in Prozent">
+      <button id="volplus" class="grey" aria-label="Lauter">+</button>
+      <div class="volval" id="volval" aria-live="off">100 %</div>
+    </div>
+    <div class="meter" aria-hidden="true"><div id="level"></div></div>
+    <p class="note" style="margin-top:.5rem"><b>100 %</b> = Originallautstärke. Der Balken zeigt, wie laut der Ton gerade gesendet wird.
+      Er sollte meistens in der <b>Mitte</b> bleiben und nicht ganz rechts anstoßen.</p>
+    <p id="clip" class="box err" hidden style="margin:.5rem 0 0"><b>⚠ Zu laut!</b> Der Ton wird verzerrt. Ziehe den Regler nach <b>links</b>.</p>
+  </section>
+
+  <details>
+    <summary>❓ Häufige Fragen und Probleme</summary>
+    <h3>Die anderen hören nichts</h3>
+    <ul>
+      <li>Läuft deine Musik wirklich? Der Balken oben (Lautstärke) muss sich bewegen.</li>
+      <li>Hast du beim Teilen den Haken bei <span class="hot">Tab-Audio teilen</span> bzw. <span class="hot">Systemaudio teilen</span> gesetzt? Wenn nicht: <b>Beenden</b> und noch einmal von vorn.</li>
+      <li>Sind alle in <b>derselben Voice-Chat-Gruppe</b> wie du? (Im Spiel die Taste <span class="key">G</span> drücken.)</li>
+      <li>Haben die anderen die Voice-Chat-Mod installiert und ist ihre Lautstärke im Voice-Chat-Menü nicht auf 0?</li>
+    </ul>
+    <h3>Es piept oder pfeift</h3>
+    <ul>
+      <li>Teile nur den <b>Browser-Tab</b> mit der Musik, nicht den ganzen Bildschirm.</li>
+      <li>Du bekommst die Übertragung selbst nicht zurückgespielt – das ist gewollt. Hörst du trotzdem ein Echo, stelle die Lautstärke weiter nach links.</li>
+    </ul>
+    <h3>Ich sehe den Haken „Tab-Audio teilen“ nicht</h3>
+    <ul>
+      <li>Er erscheint nur in <b>Chrome und Edge am Computer</b>, und nur wenn du oben <span class="key">Chrome-Tab</span> bzw. <span class="key">Gesamter Bildschirm</span> gewählt hast – nicht bei „Fenster“.</li>
+      <li>Auf dem Mac gibt es den Ton nur beim Teilen eines <b>Tabs</b>.</li>
+    </ul>
+    <h3>Wie beende ich die Übertragung?</h3>
+    <ul>
+      <li>Klicke auf den roten Knopf <b>„Übertragung beenden“</b>, oder schließe diesen Tab.</li>
+      <li>Im Spiel beendet jeder in der Gruppe sie mit <code>/music skip</code> oder <code>/music stop</code>.</li>
+    </ul>
+    <h3>Wird auch mein Mikrofon übertragen?</h3>
+    <ul><li>Nein. Es wird nur der Ton übertragen, den du hier teilst. Deine Stimme läuft ganz normal über den Voice Chat von Minecraft.</li></ul>
   </details>
-  <p style="color:#8a909c;font-size:.85rem">Tipp: Teile am besten nur den <b>Tab</b> mit der Musik. Beim ganzen Bildschirm (Systemton) wird alles aus Minecraft mit übertragen, also auch die Stimmen der Gruppe. Du selbst bekommst die Übertragung nicht zurückgespielt.</p>
-  <p style="color:#8a909c;font-size:.85rem">Lass diesen Tab offen (er darf im Hintergrund laufen). Mit <code>/music skip</code> oder <code>/music stop</code> im Spiel kann die Gruppe die Übertragung beenden.</p>
+
+  <!-- Nur für Firefox & Co.: Ausweg über ein Audiogerät -->
+  <details id="devbox">
+    <summary>🛠️ Firefox oder anderer Browser? Ton über „Stereomix“ teilen</summary>
+    <p>Firefox kann den Ton von Tabs nicht teilen. <b>Am einfachsten:</b> Kopiere den Link und öffne ihn in Chrome oder Edge. Wenn du bei Firefox bleiben möchtest, geht es nur so:</p>
+    <ol class="steps">
+      <li>Rechtsklick auf das <b>Lautsprecher-Symbol</b> unten rechts neben der Uhr → <span class="key">Soundeinstellungen</span>.</li>
+      <li>Ganz nach unten scrollen → <span class="key">Weitere Soundeinstellungen</span> → Reiter <span class="key">Aufnahme</span>.</li>
+      <li>In die leere Fläche rechtsklicken → <span class="key">Deaktivierte Geräte anzeigen</span>.</li>
+      <li>Erscheint <b>„Stereomix“</b>? Rechtsklick darauf → <span class="key">Aktivieren</span>. Erscheint es nicht, hat dein PC das nicht – dann bitte Chrome oder Edge nehmen.</li>
+      <li>Klicke hier auf <span class="key">Geräte laden</span> und erlaube den Zugriff (Firefox sagt „Mikrofon“ – gemeint ist Stereomix, also dein PC-Ton). Wähle <b>Stereomix</b> aus und klicke auf <span class="key">Dieses Gerät übertragen</span>.</li>
+    </ol>
+    <p><button id="devload" class="grey">Geräte laden</button></p>
+    <p id="devrow" hidden><select id="devsel" style="max-width:100%;padding:.6rem;font-size:1rem" aria-label="Audiogerät"></select> <button id="devgo">Dieses Gerät übertragen</button></p>
+    <p class="note">Ein normales Mikrofon überträgt nur deine Stimme, nicht die Musik.</p>
+  </details>
 </main>
 <script>
 (() => {
   const base = location.pathname.replace(/\/+$/, '');
   const $ = id => document.getElementById(id);
-  const startBtn = $('start'), stopBtn = $('stop'), status = $('status'), level = $('level');
-  const isFirefox = /firefox/i.test(navigator.userAgent);
-  let running = false, ctx = null, stream = null, queue = [], failures = 0;
+  const ua = navigator.userAgent;
+  const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua);
+  const isFirefox = /firefox/i.test(ua);
+  const isChromium = /chrome|chromium|crios|edg\//i.test(ua) && !/firefox/i.test(ua);
+  const hasDisplayAudio = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
 
-  if (isFirefox) { // Firefox kann keinen Bildschirm-/Tab-Ton teilen: gleich den passenden Weg zeigen
-    $('ffnote').hidden = false;
-    $('steps').hidden = true;
-    startBtn.hidden = true;
-    $('devbox').open = true;
-    $('devbox').querySelector('summary').textContent = 'Audiogerät teilen (Stereo Mix, virtuelles Kabel …)';
+  let running = false, ctx = null, stream = null, queue = [], failures = 0, seq = 0, inflight = 0;
+  let volGain = null, soundHeard = false, silentTimer = null, mode = 'tab', setupAllowed = true;
+  const MAX_INFLIGHT = 6;
+
+  // ---------- Anzeige ----------
+  function show(state) { // 'idle' | 'live'
+    $('live').hidden = state !== 'live';
+    $('setup').hidden = state === 'live' || !setupAllowed;
+  }
+  function message(text, kind) { // kind: err | info | warn
+    const m = $('msg');
+    if (!text) { m.hidden = true; return; }
+    m.className = 'box ' + (kind || 'info');
+    m.innerHTML = '';
+    text.split('\n').forEach((line, i) => { if (i) m.appendChild(document.createElement('br')); m.appendChild(document.createTextNode(line)); });
+    m.hidden = false;
+    m.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  function say(text, cls) { status.textContent = text; status.className = cls || ''; }
-
-  function finish(message, cls) {
-    running = false;
-    queue = [];
+  function finish(text, kind) {
+    running = false; queue = [];
+    clearTimeout(silentTimer);
     try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
     try { ctx && ctx.close(); } catch (e) {}
-    ctx = null; stream = null;
-    level.style.width = '0';
-    startBtn.hidden = isFirefox; startBtn.disabled = false; stopBtn.hidden = true;
-    $('devload').disabled = false; $('devgo').disabled = false;
-    say(message, cls);
+    ctx = null; stream = null; volGain = null;
+    $('level').style.width = '0'; $('clip').hidden = true; $('silent').hidden = true;
+    $('start').disabled = false; $('devload').disabled = false; $('devgo').disabled = false;
+    show('idle');
+    message(text, kind);
   }
 
-  // Mehrere Blöcke gleichzeitig senden (nummeriert), damit eine höhere Ping-Zeit den Strom nicht ausbremst.
-  const MAX_INFLIGHT = 6;
-  let seq = 0, inflight = 0;
+  // ---------- Browser prüfen ----------
+  function unsupported(title, text) {
+    $('unsupported').hidden = false;
+    $('unsupported-title').textContent = title;
+    $('unsupported-text').textContent = text;
+  }
+  if (isMobile) {
+    unsupported('📱 Auf dem Handy oder Tablet geht das leider nicht',
+      'Das Teilen von Ton funktioniert nur an einem Computer (Windows, Mac oder Linux) mit Google Chrome oder Microsoft Edge. Öffne diesen Link bitte am Computer.');
+    setupAllowed = false; $('setup').hidden = true; $('volbox').hidden = true; $('devbox').hidden = true;
+  } else if (!window.isSecureContext || !navigator.mediaDevices) {
+    unsupported('🔒 Die Seite ist nicht sicher geöffnet',
+      'Der Browser erlaubt das Teilen von Ton nur auf sicheren Seiten (https). Öffne den Link bitte genau so, wie er im Spiel angezeigt wurde. Beim ersten Mal musst du die Zertifikatswarnung mit „Erweitert“ → „Weiter“ bestätigen.');
+    setupAllowed = false; $('setup').hidden = true; $('volbox').hidden = true;
+  } else if (isFirefox) {
+    unsupported('🦊 Firefox kann den Ton nicht teilen',
+      'Firefox hat diese Funktion nicht – das ist eine Einschränkung des Browsers, nicht dein Fehler. Am einfachsten: Kopiere den Link und öffne ihn in Google Chrome oder Microsoft Edge. Unten findest du außerdem einen Umweg für Firefox.');
+    setupAllowed = false; $('setup').hidden = true;
+    $('devbox').open = true;
+  } else if (!isChromium || !hasDisplayAudio) {
+    unsupported('🌐 Dein Browser kann den Ton leider nicht teilen',
+      'Das funktioniert nur in Google Chrome oder Microsoft Edge am Computer. Kopiere den Link und öffne ihn dort.');
+    setupAllowed = false; $('setup').hidden = true;
+  }
+  if (!isFirefox) $('devbox').hidden = true;   // der Umweg ist nur für Firefox gedacht
 
+  $('copylink').onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href); }
+    catch (e) { const t = document.createElement('textarea'); t.value = location.href; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e2) {} t.remove(); }
+    $('copied').hidden = false; setTimeout(() => { $('copied').hidden = true; }, 3000);
+  };
+
+  // ---------- Auswahl: Tab oder ganzer PC ----------
+  document.querySelectorAll('.card').forEach(btn => btn.onclick = () => {
+    mode = btn.dataset.mode;
+    document.querySelectorAll('.card').forEach(b => { const on = b === btn; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $('how-tab').hidden = mode !== 'tab';
+    $('how-pc').hidden = mode !== 'pc';
+  });
+
+  // ---------- Lautstärke ----------
+  const slider = $('volume');
+  function volume() { return Number(slider.value) / 100; }
+  function updateVolume() {
+    $('volval').textContent = slider.value + ' %';
+    if (volGain && ctx) volGain.gain.setTargetAtTime(volume(), ctx.currentTime, 0.02);
+    try { localStorage.setItem('vcm-volume', slider.value); } catch (e) {}
+  }
+  try { const saved = localStorage.getItem('vcm-volume'); if (saved !== null && !isNaN(saved)) slider.value = Math.max(0, Math.min(200, Number(saved))); } catch (e) {}
+  slider.oninput = updateVolume;
+  $('volminus').onclick = () => { slider.value = Math.max(0, Number(slider.value) - 10); updateVolume(); };
+  $('volplus').onclick = () => { slider.value = Math.min(200, Number(slider.value) + 10); updateVolume(); };
+  updateVolume();
+
+  // ---------- Senden (mehrere nummerierte Blöcke parallel) ----------
   async function sendBlock(item) {
     for (let attempt = 0; attempt < 3 && running; attempt++) {
       try {
         const r = await fetch(base + '/audio?seq=' + item.seq, { method: 'POST', body: item.block, cache: 'no-store',
           headers: { 'Content-Type': 'application/octet-stream' } });
-        if (r.status === 204) { failures = 0; say('Ton wird an die Gruppe übertragen …', 'ok'); return; }
+        if (r.status === 204) { failures = 0; return; }
         if (r.status === 403) { finish(await r.text(), 'err'); return; }
-        if (r.status === 404 || r.status === 410) { finish('Die Übertragung wurde beendet.', ''); return; }
+        if (r.status === 404 || r.status === 410) {
+          finish('Die Übertragung wurde beendet (zum Beispiel, weil jemand im Spiel /music skip oder /music stop eingegeben hat).\nZum Neustart gib im Spiel noch einmal /music share ein und öffne den neuen Link.', 'info'); return;
+        }
         throw new Error('HTTP ' + r.status);
       } catch (e) {
-        if (attempt === 2 && ++failures > 3) { finish('Verbindung zum Server verloren.', 'err'); }
+        if (attempt === 2 && ++failures > 3) { finish('Die Verbindung zum Server ist abgebrochen. Bitte prüfe deine Internetverbindung und starte die Übertragung neu.', 'err'); }
       }
     }
   }
-
   function pump() {
     while (running && queue.length && inflight < MAX_INFLIGHT) {
       const item = queue.shift();
@@ -102,17 +324,19 @@
     }
   }
 
-  // Mono-Downmix + Umrechnung auf 48 kHz (lineare Interpolation), damit jede Gerätefrequenz und jeder Browser funktioniert.
+  // Mono-Downmix + Umrechnung auf 48 kHz (lineare Interpolation)
   const workletCode = `
     class P extends AudioWorkletProcessor {
       constructor() {
         super();
         this.buf = new Int16Array(4800); this.n = 0;
-        this.step = sampleRate / 48000;   // Eingangs-Samples pro Ausgangs-Sample
+        this.step = sampleRate / 48000;
         this.pos = 0; this.prev = 0;
       }
       emit(v) {
-        v = v > 1 ? 1 : v < -1 ? -1 : v;
+        // Weiche Begrenzung: unter 80 % unverändert, darüber sanft abgerundet statt hart abgeschnitten (klingt bei Lautstärke > 100 % sauberer)
+        const a = v < 0 ? -v : v;
+        if (a > 0.8) { const soft = 0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2); v = v < 0 ? -soft : soft; }
         this.buf[this.n++] = Math.round(v < 0 ? v * 32768 : v * 32767);
         if (this.n === 4800) {
           let peak = 0;
@@ -139,50 +363,58 @@
     }
     registerProcessor('p', P);`;
 
-  // Gemeinsamer Teil: Audiospur -> Worklet -> Server
   async function begin(media) {
     stream = media;
     const audio = media.getAudioTracks();
     if (!audio.length) {
       media.getTracks().forEach(t => t.stop()); stream = null;
-      throw new Error(isFirefox
-        ? 'Firefox kann den Ton von Bildschirm oder Tab nicht teilen. Nutze Chrome/Edge – oder unten „Audiogerät teilen“ (z. B. Stereo Mix).'
-        : 'Kein Ton ausgewählt. Aktiviere im Auswahlfenster „Tab-Audio teilen“ bzw. „Systemaudio teilen“.');
+      throw new Error(mode === 'pc'
+        ? 'Es wurde kein Ton mitgeteilt.\nDu hast vermutlich den Haken bei „Systemaudio teilen“ nicht gesetzt. Klicke noch einmal auf „Ton teilen“ und setze ihn unten im Fenster. (Unter Mac und Linux gibt es den Ton nur beim Teilen eines Browser-Tabs.)'
+        : 'Es wurde kein Ton mitgeteilt.\nDu hast vermutlich den Haken bei „Tab-Audio teilen“ nicht gesetzt. Klicke noch einmal auf „Ton teilen“, wähle oben „Chrome-Tab“ und setze den Haken unten im Fenster.');
     }
-    // Firefox verbindet keine Streams mit abweichender Abtastrate -> dort die Standardrate nehmen (Worklet rechnet um).
     ctx = new AudioContext(isFirefox ? { latencyHint: 'interactive' } : { sampleRate: 48000, latencyHint: 'interactive' });
     const url = URL.createObjectURL(new Blob([workletCode], { type: 'text/javascript' }));
     await ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
     const src = ctx.createMediaStreamSource(new MediaStream([audio[0]]));
+    volGain = ctx.createGain(); volGain.gain.value = volume();
     const node = new AudioWorkletNode(ctx, 'p', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
     const mute = ctx.createGain(); mute.gain.value = 0;
-    src.connect(node); node.connect(mute); mute.connect(ctx.destination);
-    running = true; failures = 0; seq = 0; inflight = 0;
+    src.connect(volGain); volGain.connect(node); node.connect(mute); mute.connect(ctx.destination);
+    running = true; failures = 0; seq = 0; inflight = 0; soundHeard = false;
     node.port.onmessage = e => {
-      level.style.width = Math.min(100, Math.round(Math.sqrt(e.data.peak) * 100)) + '%';
+      const peak = e.data.peak;
+      const bar = $('level');
+      bar.style.width = Math.min(100, Math.round(Math.sqrt(peak) * 100)) + '%';
+      bar.className = peak > 0.9 ? 'hot' : peak > 0.6 ? 'mid' : '';
+      $('clip').hidden = !(peak >= 0.97);
+      if (peak > 0.002) { soundHeard = true; $('silent').hidden = true; }
       if (!running) return;
       queue.push({ seq: seq++, block: e.data.pcm });
       if (queue.length > 30) queue.shift(); // Netz zu langsam: alte Blöcke verwerfen, Latenz klein halten
       pump();
     };
-    audio[0].onended = () => { fetch(base + '/stop', { method: 'POST', keepalive: true }).catch(() => {}); finish('Freigabe beendet.', ''); };
-    stopBtn.hidden = false; startBtn.hidden = true;
-    $('devload').disabled = true; $('devgo').disabled = true;
-    say('Verbinde …');
+    audio[0].onended = () => { fetch(base + '/stop', { method: 'POST', keepalive: true }).catch(() => {}); finish('Das Teilen wurde beendet.', 'info'); };
+    message('');
+    show('live');
+    clearTimeout(silentTimer);
+    silentTimer = setTimeout(() => { if (running && !soundHeard) $('silent').hidden = false; }, 8000);
   }
 
   function fail(e) {
-    finish(e && e.name === 'NotAllowedError' ? 'Abgebrochen oder nicht erlaubt.' : (e && e.message || String(e)), 'err');
+    if (e && e.name === 'NotAllowedError') {
+      finish('Du hast das Fenster geschlossen oder „Abbrechen“ gedrückt. Kein Problem: Klicke einfach noch einmal auf „Ton teilen“.', 'info');
+    } else if (e && e.name === 'NotFoundError') {
+      finish('Es wurde kein Audiogerät gefunden.', 'err');
+    } else {
+      finish(e && e.message || String(e), 'err');
+    }
   }
 
-  startBtn.onclick = async () => {
-    startBtn.disabled = true;
-    say('Warte auf Auswahl …');
+  $('start').onclick = async () => {
+    $('start').disabled = true;
+    message('Jetzt öffnet sich ein kleines Fenster von deinem Browser. Folge den Schritten oben.', 'info');
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        throw new Error('Dieser Browser kann keinen Ton teilen. Bitte Chrome oder Edge am PC nutzen und die Seite über https öffnen.');
-      }
       const media = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: 1, width: 320, height: 180 },
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 },
@@ -192,13 +424,10 @@
     } catch (e) { fail(e); }
   };
 
-  // Alternative: ein Audio-Eingabegerät übertragen (Stereo Mix, virtuelles Kabel …) – funktioniert auch in Firefox
+  // ---------- Firefox-Umweg: Audiogerät ----------
   $('devload').onclick = async () => {
-    say('Warte auf Erlaubnis …');
+    message('Erlaube jetzt im Browser den Zugriff, damit die Geräte angezeigt werden können.', 'info');
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Dieser Browser erlaubt keinen Zugriff auf Audiogeräte (https nötig).');
-      }
       const tmp = await navigator.mediaDevices.getUserMedia({ audio: true }); // nötig, damit die Gerätenamen sichtbar werden
       tmp.getTracks().forEach(t => t.stop());
       const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
@@ -212,12 +441,11 @@
       const stereo = [...sel.options].find(o => /stereo ?mix|stereomix|cable output|loopback|what u hear|mixage/i.test(o.textContent));
       if (stereo) sel.value = stereo.value;
       $('devrow').hidden = devices.length === 0;
-      say(devices.length ? 'Wähle das Gerät, das den Windows-Sound enthält.' : 'Keine Audiogeräte gefunden.', devices.length ? '' : 'err');
+      message(devices.length ? 'Wähle das Gerät „Stereomix“ aus und klicke auf „Dieses Gerät übertragen“.' : 'Es wurden keine Audiogeräte gefunden.', devices.length ? 'info' : 'err');
     } catch (e) { fail(e); }
   };
 
   $('devgo').onclick = async () => {
-    say('Starte …');
     try {
       const media = await navigator.mediaDevices.getUserMedia({
         audio: { deviceId: { exact: $('devsel').value }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 }
@@ -226,9 +454,9 @@
     } catch (e) { fail(e); }
   };
 
-  stopBtn.onclick = () => {
+  $('stop').onclick = () => {
     fetch(base + '/stop', { method: 'POST', keepalive: true }).catch(() => {});
-    finish('Übertragung beendet.', '');
+    finish('Die Übertragung wurde beendet. Du kannst jederzeit wieder auf „Ton teilen“ klicken.', 'info');
   };
   addEventListener('pagehide', () => { if (running) navigator.sendBeacon(base + '/stop'); });
 })();
