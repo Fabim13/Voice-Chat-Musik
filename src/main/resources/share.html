@@ -89,10 +89,11 @@
       <li><b>Starte deine Musik</b> (oder lass sie weiterlaufen). Der Balken unten muss sich bewegen.</li>
       <li><b>Diesen Tab nicht schließen.</b> Du kannst ihn aber im Hintergrund lassen und ganz normal Minecraft spielen.</li>
       <li>Du hörst deine Musik wie gewohnt an deinem PC. Die anderen hören sie im Voice Chat.</li>
+      <li>Solange du teilst, kann in deiner Gruppe niemand anderes teilen.</li>
     </ol>
     <p id="muted-note" class="box info" hidden>🔇 <b>Du hörst die anderen im Voice Chat gerade nicht.</b> Das ist Absicht: Weil du deinen ganzen PC-Ton teilst, würden sonst ihre Stimmen mit aufgenommen, und alle in der Gruppe würden sich doppelt hören.
       <b>Tipp:</b> Teile nur einen <b>Browser-Tab</b> (z. B. music.apple.com), dann hörst du die Gruppe ganz normal.</p>
-    <p id="tab-note" class="box info" hidden>🎧 Du kannst die Gruppe weiter <b>ganz normal hören und mit ihr sprechen</b>. Es wird nur der Ton des geteilten Tabs bzw. Fensters übertragen – niemand hört sich doppelt.</p>
+    <p id="tab-note" class="box info" hidden>🎧 Du kannst die Gruppe weiter <b>ganz normal hören und mit ihr sprechen</b>. Es wird nur der Ton des geteilten Tabs übertragen – niemand hört sich doppelt.</p>
     <p id="silent" class="box warn" hidden><b>Es kommt noch kein Ton an.</b> Läuft deine Musik gerade? Falls ja: Hast du beim Teilen den Haken bei
       <span class="hot">Tab-Audio teilen</span> bzw. <span class="hot">Systemaudio teilen</span> gesetzt? Wenn nicht, klicke auf „Beenden“ und starte neu.</p>
     <p><button id="stop" class="red big">⏹ Übertragung beenden</button></p>
@@ -104,7 +105,7 @@
     <h2>1. Was möchtest du teilen?</h2>
     <div class="cards">
       <button class="card on" data-mode="tab" aria-pressed="true">🌐 Musik in einem Browser-Tab<small>z. B. YouTube, Spotify Web, SoundCloud, <b>Apple Music (music.apple.com)</b>. <b>Empfohlen</b> – am einfachsten und am saubersten.</small></button>
-      <button class="card" data-mode="pc" aria-pressed="false">🖥️ Ton aus einem Programm<small>z. B. <b>iTunes</b>, die Spotify-App oder VLC. Nur unter <b>Windows</b>. Es wird nur der Ton dieses Programms übertragen – du hörst die Gruppe ganz normal.</small></button>
+      <button class="card" data-mode="pc" aria-pressed="false">🖥️ Ton aus einem Programm<small>z. B. <b>iTunes</b>, die Spotify-App oder VLC. Nur unter <b>Windows</b>. Überträgt den <b>ganzen PC-Ton</b>.</small></button>
     </div>
 
     <h2>2. So geht es – Schritt für Schritt</h2>
@@ -127,31 +128,33 @@
     </div>
 
     <div id="how-pc" hidden>
-      <ol class="steps">
-        <li>Starte dein Programm (z. B. <b>iTunes</b>) und lass die Musik laufen.</li>
-        <li>Klicke unten auf den großen blauen Knopf <span class="hot">▶ Ton teilen</span>.</li>
-        <li>Es öffnet sich ein <b>kleines Fenster</b> (siehe Bild unten). Klicke oben auf <span class="key">Fenster</span> – <b>nicht</b> auf „Gesamter Bildschirm“ – und dann auf das Fenster deines Programms (z. B. iTunes).</li>
-        <li>Setze unten den Haken bei <span class="hot">Audio teilen</span> (der Text kann je nach Browser leicht anders lauten, z. B. „Fensteraudio teilen“). <b>Das ist das Wichtigste!</b> Ohne diesen Haken kommt kein Ton an.</li>
-        <li>Klicke auf <span class="key">Teilen</span>. Fertig! Oben erscheint ein grüner Kasten „Du überträgst gerade“.</li>
-      </ol>
-      <div class="mock" aria-label="So sieht das Fenster aus">
-        <div class="title">🖼️ So sieht das Fenster in deinem Browser ungefähr aus:</div>
-        <div class="tabs"><span>Gesamter Bildschirm</span><span class="on">Fenster ← hier klicken</span><span>Chrome-Tab</span></div>
-        <div class="pick on">🎵 „iTunes“ ← das Fenster deines Programms auswählen</div>
-        <div class="check"><i>✔</i> Audio teilen ← <u>hier den Haken setzen!</u></div>
-        <div class="btns"><span>Abbrechen</span><span class="go">Teilen ← zuletzt hier klicken</span></div>
+      <div id="pc-blocked" class="box warn" hidden>
+        <p style="margin:0"><b>Auf diesem Server nicht möglich.</b> Ein Programm wie iTunes kann ein Browser nur als „ganzer PC-Ton“ übertragen. Darin wären auch die Stimmen der Gruppe,
+          die dann verzögert zurückkämen – alle würden sich doppelt hören. Bitte wähle oben stattdessen <b>„Musik in einem Browser-Tab“</b> (z. B. music.apple.com).</p>
       </div>
-      <div class="box info">
-        <p style="margin:0"><b>Gut zu wissen:</b> Bei „Fenster“ wird nur der Ton <b>dieses einen Programms</b> übertragen – nicht Minecraft und nicht die Stimmen deiner Gruppe.
-          Darum hörst du die Gruppe weiter ganz normal, und niemand hört sich doppelt. Das geht nur unter <b>Windows</b> mit <b>Chrome oder Edge ab Version 141</b>
-          (aktuelle Versionen haben das). Siehst du keinen Haken, aktualisiere deinen Browser oder nimm „Browser-Tab“.</p>
+      <div id="pc-steps">
+        <ol class="steps">
+          <li>Starte dein Programm (z. B. <b>iTunes</b>) und lass die Musik laufen. Sie darf schon laufen.</li>
+          <li>Klicke unten auf den großen blauen Knopf <span class="hot">▶ Ton teilen</span>.</li>
+          <li>Es öffnet sich ein <b>kleines Fenster</b> (siehe Bild unten). Klicke oben auf <span class="key">Gesamter Bildschirm</span> und dann auf das Bild deines Bildschirms.</li>
+          <li>Setze ganz unten den Haken bei <span class="hot">Systemaudio teilen</span>. <b>Das ist das Wichtigste!</b> Ohne diesen Haken kommt kein Ton an.</li>
+          <li>Klicke auf <span class="key">Teilen</span>. Fertig! Oben erscheint ein grüner Kasten „Du überträgst gerade“.</li>
+        </ol>
+        <div class="mock" aria-label="So sieht das Fenster aus">
+          <div class="title">🖼️ So sieht das Fenster in deinem Browser ungefähr aus:</div>
+          <div class="tabs"><span class="on">Gesamter Bildschirm ← hier klicken</span><span>Fenster</span><span>Chrome-Tab</span></div>
+          <div class="pick on">🖥️ „Bildschirm 1“ ← diesen Bildschirm auswählen</div>
+          <div class="check"><i>✔</i> Systemaudio teilen ← <u>hier den Haken setzen!</u></div>
+          <div class="btns"><span>Abbrechen</span><span class="go">Teilen ← zuletzt hier klicken</span></div>
+        </div>
+        <p id="pc-note" class="box info"></p>
       </div>
       <div class="box info" id="itunes">
         <p style="margin-top:0"><b>🍎 Du nutzt iTunes oder die Apple-Music-App?</b></p>
         <ul style="margin:.3rem 0">
-          <li><b>Mit dem Programm iTunes (Windows):</b> Folge der Anleitung hier – wähle das <b>iTunes-Fenster</b>.</li>
-          <li><b>Noch einfacher:</b> Öffne <b>music.apple.com</b> in Chrome oder Edge (gleiche Musik, gleiches Konto) und wähle oben bei „1. Was möchtest du teilen?“ den Punkt <b>„Musik in einem Browser-Tab“</b>.</li>
-          <li><b>Auf dem Mac</b> gibt es Fenster-Ton nicht: Dort geht es nur mit einem Browser-Tab, also mit <b>music.apple.com</b>.</li>
+          <li><b>Mit dem Programm iTunes (Windows):</b> Folge der Anleitung oben (Gesamter Bildschirm + Systemaudio). Ein Browser kann den Ton <u>eines einzelnen Programms</u> nicht allein übertragen, es ist immer der ganze PC-Ton.</li>
+          <li><b>Besser:</b> Öffne <b>music.apple.com</b> in Chrome oder Edge (gleiche Musik, gleiches Konto) und wähle oben bei „1. Was möchtest du teilen?“ den Punkt <b>„Musik in einem Browser-Tab“</b>. Dann hörst du die Gruppe weiter ganz normal, und niemand hört sich doppelt.</li>
+          <li><b>Auf dem Mac</b> geht der Programm-Ton nicht: Dort geht es nur mit einem Browser-Tab, also mit <b>music.apple.com</b>.</li>
         </ul>
       </div>
     </div>
@@ -189,23 +192,28 @@
       <li>Teile nur den <b>Browser-Tab</b> mit der Musik, nicht den ganzen Bildschirm.</li>
       <li>Du bekommst die Übertragung selbst nicht zurückgespielt – das ist gewollt. Hörst du trotzdem ein Echo, stelle die Lautstärke weiter nach links.</li>
     </ul>
-    <h3>Der „ganze Bildschirm“ oder „Gesamter PC-Ton“ geht nicht – warum?</h3>
+    <h3>Kann ich nur iTunes (oder nur ein einzelnes Programm) teilen?</h3>
     <ul>
-      <li>Im ganzen PC-Ton wären auch die Stimmen deiner Gruppe aus Minecraft. Sie würden verzögert zurückgeschickt, und alle würden sich <b>doppelt hören</b>.</li>
-      <li>Teile stattdessen nur einen <b>Browser-Tab</b> (z. B. music.apple.com) oder das <b>Fenster</b> deines Programms (z. B. iTunes). Dann hörst du die Gruppe normal, und niemand hört sich doppelt.</li>
+      <li>Leider nein. Ein Browser kann nur einen <b>Browser-Tab</b> oder den <b>ganzen PC-Ton</b> übertragen. Den Ton eines einzelnen Programms kann er nicht abtrennen.</li>
+      <li>Beim ganzen PC-Ton sind auch die Stimmen deiner Gruppe aus Minecraft dabei, die verzögert zurückkämen und alle würden sich doppelt hören. Das verhindert der Server, indem du die Gruppe in dieser Zeit nicht hörst.</li>
+      <li><b>Besser:</b> Nimm die gleiche Musik im Browser (z. B. <b>music.apple.com</b>) und teile den <b>Tab</b>. Dann hörst du alle ganz normal.</li>
     </ul>
     <div id="faq-mute" hidden>
     <h3>Warum höre ich die anderen nicht mehr?</h3>
     <ul>
-      <li>Du teilst deinen <b>ganzen PC-Ton</b>. Darin wären auch die Stimmen der Gruppe, die du in Minecraft hörst. Darum hörst du die Gruppe in dieser Zeit nicht.</li>
-      <li>Willst du die anderen hören, teile nur den <b>Browser-Tab</b> oder das <b>Fenster</b> deines Programms.</li>
+      <li>Du teilst deinen <b>ganzen PC-Ton</b>. Darin wären auch die Stimmen der Gruppe, die du in Minecraft hörst. Darum hörst du die Gruppe in dieser Zeit nicht. Du kannst aber weiter sprechen – sie hören dich.</li>
+      <li>Willst du die anderen hören, teile nur einen <b>Browser-Tab</b> (z. B. music.apple.com).</li>
+      <li>Nach dem Beenden der Übertragung hörst du die Gruppe sofort wieder.</li>
     </ul>
     </div>
-    <h3>Ich sehe den Haken „Audio teilen“ nicht</h3>
+    <h3>Ich sehe den Haken „Tab-Audio teilen“ bzw. „Systemaudio teilen“ nicht</h3>
     <ul>
-      <li>Er erscheint nur in <b>Chrome und Edge am Computer</b>, und nur wenn du oben <span class="key">Chrome-Tab</span> oder <span class="key">Fenster</span> gewählt hast.</li>
-      <li>Bei <span class="key">Fenster</span> brauchst du <b>Windows</b> und Chrome/Edge <b>ab Version 141</b>. Ist dein Browser älter, aktualisiere ihn (Chrome: Menü ⋮ → Hilfe → Über Google Chrome) oder nimm „Chrome-Tab“.</li>
+      <li>Er erscheint nur in <b>Chrome und Edge am Computer</b>, und nur wenn du oben <span class="key">Chrome-Tab</span> bzw. <span class="key">Gesamter Bildschirm</span> gewählt hast – nicht bei „Fenster“.</li>
       <li>Auf dem Mac gibt es den Ton nur beim Teilen eines <b>Tabs</b>.</li>
+    </ul>
+    <h3>Es steht dort, dass schon jemand anderes teilt</h3>
+    <ul>
+      <li>In jeder Gruppe darf immer nur <b>eine Person gleichzeitig</b> Musik teilen. Sobald die andere Person fertig ist, klicke einfach noch einmal auf „Ton teilen“ (der Link bleibt gültig).</li>
     </ul>
     <h3>Wie beende ich die Übertragung?</h3>
     <ul>
@@ -215,7 +223,7 @@
     <h3>Ich nutze iTunes / Apple Music / Spotify-App – wie teile ich das?</h3>
     <ul>
       <li><b>Am einfachsten:</b> Öffne die gleiche Musik im Browser (z. B. <b>music.apple.com</b> oder <b>open.spotify.com</b>) und teile diesen <b>Browser-Tab</b>.</li>
-      <li>Das Programm selbst geht nur unter <b>Windows</b>: Wähle oben „Ton aus einem Programm“ und teile das <b>Fenster</b> des Programms (mit „Audio teilen“).</li>
+      <li>Das Programm selbst geht nur unter <b>Windows</b>: Wähle oben „Ton aus einem Programm“ und teile den <b>Gesamten Bildschirm</b> mit „Systemaudio teilen“. Dann wird der ganze PC-Ton übertragen (siehe oben).</li>
     </ul>
     <h3>Wird auch mein Mikrofon übertragen?</h3>
     <ul><li>Nein. Es wird nur der Ton übertragen, den du hier teilst. Deine Stimme läuft ganz normal über den Voice Chat von Minecraft.</li></ul>
@@ -306,6 +314,14 @@
   }
   if (!isFirefox || WHOLE_PC === 'block') $('devbox').hidden = true;   // der Umweg (ganzer PC-Ton) ist nur für Firefox gedacht und nur, wenn der Server ihn zulässt
   $('faq-mute').hidden = WHOLE_PC !== 'mute';
+  // Programm-Modus je nach Server-Einstellung erklären
+  if (WHOLE_PC === 'block') {
+    $('pc-steps').hidden = true; $('pc-blocked').hidden = false;
+  } else if (WHOLE_PC === 'mute') {
+    $('pc-note').innerHTML = '🔇 <b>Wichtig:</b> Dabei wird dein <b>ganzer PC-Ton</b> übertragen – auch die Stimmen der Gruppe aus Minecraft. Damit sich niemand doppelt hört, hörst du die anderen im Voice Chat <b>nicht</b>, solange du so teilst. Du kannst aber weiter sprechen, und sie hören dich. Willst du die Gruppe hören, teile stattdessen einen <b>Browser-Tab</b> (z. B. music.apple.com).';
+  } else {
+    $('pc-note').innerHTML = '⚠ <b>Wichtig:</b> Dabei wird dein <b>ganzer PC-Ton</b> übertragen – auch die Stimmen der Gruppe aus Minecraft. Sie kommen verzögert zurück, und die anderen hören sich evtl. doppelt. Besser: einen <b>Browser-Tab</b> teilen (z. B. music.apple.com).';
+  }
 
   $('copylink').onclick = async () => {
     try { await navigator.clipboard.writeText(location.href); }
@@ -404,17 +420,17 @@
     // Wird nur ein Browser-Tab geteilt, enthält der Ton keine Minecraft-Stimmen. Alles andere (Bildschirm, Gerät) schon.
     const vt = media.getVideoTracks()[0];
     const surface = vt && vt.getSettings ? vt.getSettings().displaySurface : undefined;
-    srcKind = kind || (surface === 'browser' ? 'tab' : surface === 'window' ? 'window' : 'system');
+    srcKind = kind || (surface === 'browser' ? 'tab' : 'system');   // nur ein Browser-Tab ist frei von Minecraft-Stimmen
     if ((srcKind === 'system' || srcKind === 'device') && WHOLE_PC === 'block') {
       media.getTracks().forEach(t => t.stop()); stream = null;
       throw new Error('Du hast den ganzen Bildschirm gewählt. Das geht auf diesem Server nicht: Im ganzen PC-Ton wären auch die Stimmen der Gruppe, die dann verzögert zurückkämen – alle würden sich doppelt hören.\n'
-        + 'Klicke noch einmal auf „Ton teilen“ und wähle oben ' + (mode === 'pc' ? '„Fenster“ und dann das Fenster deines Programms (z. B. iTunes).' : '„Chrome-Tab“ und dann den Tab mit deiner Musik.'));
+        + 'Klicke noch einmal auf „Ton teilen“ und wähle oben ' + '„Chrome-Tab“ und dann den Tab mit deiner Musik (z. B. music.apple.com).');
     }
     const audio = media.getAudioTracks();
     if (!audio.length) {
       media.getTracks().forEach(t => t.stop()); stream = null;
       throw new Error(mode === 'pc'
-        ? 'Es wurde kein Ton mitgeteilt.\nDu hast vermutlich den Haken bei „Audio teilen“ nicht gesetzt. Klicke noch einmal auf „Ton teilen“, wähle oben „Fenster“, dann dein Programm, und setze den Haken unten im Fenster.\nSiehst du bei „Fenster“ gar keinen Haken, ist dein Browser zu alt (Chrome/Edge ab Version 141 nötig) oder du nutzt keinen Windows-PC. Dann nimm „Browser-Tab“ (z. B. music.apple.com).'
+        ? 'Es wurde kein Ton mitgeteilt.\nDu hast vermutlich den Haken bei „Systemaudio teilen“ nicht gesetzt. Klicke noch einmal auf „Ton teilen“, wähle oben „Gesamter Bildschirm“ (nicht „Fenster“) und setze den Haken unten im Fenster. Unter Mac und Linux gibt es den Ton nur beim Teilen eines Browser-Tabs.'
         : 'Es wurde kein Ton mitgeteilt.\nDu hast vermutlich den Haken bei „Tab-Audio teilen“ nicht gesetzt. Klicke noch einmal auf „Ton teilen“, wähle oben „Chrome-Tab“ und setze den Haken unten im Fenster.');
     }
     ctx = new AudioContext(isFirefox ? { latencyHint: 'interactive' } : { sampleRate: 48000, latencyHint: 'interactive' });
@@ -441,7 +457,7 @@
     };
     audio[0].onended = () => { fetch(base + '/stop', { method: 'POST', keepalive: true }).catch(() => {}); finish('Das Teilen wurde beendet.', 'info'); };
     message('');
-    const clean = srcKind === 'tab' || srcKind === 'window';
+    const clean = srcKind === 'tab';
     $('muted-note').hidden = clean || WHOLE_PC !== 'mute';
     $('tab-note').hidden = !clean;
     show('live');
@@ -466,9 +482,7 @@
       const media = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: 1, width: 320, height: 180 },
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 },
-        // Nur Tab- und Fenster-Ton anbieten: ein Fenster liefert nur den Ton dieses Programms (Chrome/Edge ab 141, Windows).
         // Den ganzen PC-Ton nur anbieten, wenn der Server das zulässt (sonst kämen die Stimmen der Gruppe verzögert zurück).
-        windowAudio: 'window',
         systemAudio: WHOLE_PC === 'block' ? 'exclude' : 'include'
       });
       await begin(media);

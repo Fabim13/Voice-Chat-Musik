@@ -35,10 +35,11 @@ webshare:
   # Optional: eigenes Zertifikat (PKCS12-Datei im Plugin-Ordner) statt des automatisch erzeugten
   ssl-keystore: ""
   ssl-keystore-password: ""
-  # Was passiert, wenn jemand den GANZEN PC-Ton teilt (Bildschirm/Systemton, Stereomix)? Darin stecken auch die Stimmen der Gruppe aus
-  # Minecraft, die verzögert zurückkämen, sodass sich alle doppelt hören.
-  #   block = nicht erlaubt (Standard). Geteilt werden dürfen nur ein Browser-Tab oder ein einzelnes Fenster (Chrome/Edge ab 141, Windows).
-  #           Dann hört der Teilende die Gruppe ganz normal und niemand hört sich doppelt.
-  #   mute  = erlaubt, aber der Teilende hört die anderen im Voice Chat nicht, solange er so überträgt.
-  #   allow = erlaubt, ohne Gegenmaßnahme (Stimmen kommen verzögert zurück).
-  whole-pc-audio: block
+  # Was passiert, wenn jemand den GANZEN PC-Ton teilt (Bildschirm + Systemton, z. B. für iTunes)? Ein Browser kann den Ton eines einzelnen
+  # Programms nicht allein übertragen. Im ganzen PC-Ton stecken auch die Stimmen der Gruppe aus Minecraft, die verzögert zurückkämen,
+  # sodass sich alle doppelt hören.
+  #   mute  = erlaubt (Standard). Damit sich niemand doppelt hört, hört der Teilende die anderen im Voice Chat nicht, solange er so überträgt.
+  #           Teilt er nur einen Browser-Tab (z. B. music.apple.com), hört er die Gruppe ganz normal.
+  #   allow = erlaubt, ohne Gegenmaßnahme (die Stimmen kommen verzögert zurück, alle hören sich evtl. doppelt).
+  #   block = nicht erlaubt: nur Browser-Tabs. Dann hört der Teilende die Gruppe immer normal, aber iTunes & Co. gehen nicht.
+  whole-pc-sound: mute

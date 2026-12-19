@@ -28,7 +28,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
     private LavaSupport lava;
     private WebShareServer web;
     private String webPublicUrl;
-    private volatile WholePcAudio wholePc = WholePcAudio.BLOCK;
+    private volatile WholePcAudio wholePc = WholePcAudio.MUTE;
     private String webScheme = "https";
     private int webPort;
     private volatile Path musicDir;
@@ -75,7 +75,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
     }
 
     private void applyWholePcPolicy() {
-        wholePc = WholePcAudio.parse(getConfig().getString("webshare.whole-pc-audio", "block"));
+        wholePc = WholePcAudio.parse(getConfig().getString("webshare.whole-pc-sound", "mute"));
         manager.voiceMute().setEnabled(wholePc == WholePcAudio.MUTE);
     }
 
@@ -256,6 +256,12 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 }
                 if (web == null) {
                     error(player, "Die Web-Übertragung ist auf diesem Server nicht aktiviert.");
+                    return true;
+                }
+                LiveStream busy = web.activeSharer(group.getId(), player.getUniqueId());
+                if (busy != null) {
+                    error(player, "In deiner Gruppe teilt gerade " + busy.playerName() + " Musik live. Es darf immer nur eine Person gleichzeitig teilen. "
+                            + "Sobald " + busy.playerName() + " fertig ist, gib /music share erneut ein.");
                     return true;
                 }
                 MusicSession session = manager.getOrCreate(player, group);

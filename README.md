@@ -52,17 +52,25 @@ oder ein eigenes Zertifikat per `webshare.ssl-keystore` eintragen – das ist ni
 
 Sicherheit: Der Link enthält ein zufälliges 256-Bit-Token, ist an Spieler **und** Gruppe gebunden, gilt 10 Minuten ungenutzt,
 wird beim nächsten `/music share` ersetzt und endet, wenn der Spieler die Gruppe verlässt. Wer den Link hat, kann in diese Gruppe
-übertragen – nicht weitergeben. Fenster-Ton gibt es nur unter Windows (Chrome/Edge ab 141); auf macOS/Linux nur Tab-Audio.
+übertragen – nicht weitergeben. Den ganzen PC-Ton (Systemaudio) gibt es nur unter Windows (Chrome/Edge); auf macOS/Linux nur Tab-Audio.
 
 **Die Seite erklärt alles Schritt für Schritt** (in einfacher Sprache, mit nachgebautem Browser-Fenster, eigenen Hinweisen für Firefox/Safari/Handy
 und einer Hilfe-Rubrik) und hat einen **Lautstärkeregler** (0–200 %, auch während der Übertragung verstellbar, mit Pegelanzeige und „Zu laut“-Warnung).
 Der Regler wirkt zusätzlich zu `/music volume` der Gruppe.
 
-**Der Teilende hört die Gruppe weiter – und niemand hört sich doppelt:** Beim Teilen des *ganzen* PC-Tons (Bildschirm/Systemton, Stereomix) würden
-die Stimmen der Gruppe aus Minecraft mit aufgenommen und verzögert zurückkommen. Darum bietet die Seite nur **Browser-Tab** und **einzelnes Fenster**
-(z. B. das iTunes-Fenster; nur Ton dieses Programms, Windows, Chrome/Edge ab 141) an. Bei „Gesamter Bildschirm“ gibt es keinen Ton-Haken, und der Server
-lehnt den ganzen PC-Ton ab. Mit `webshare.whole-pc-audio` lässt sich das ändern: `block` (Standard), `mute` (erlaubt, aber der Teilende hört die anderen
-im Voice Chat nicht, solange er so überträgt) oder `allow` (erlaubt, ohne Gegenmaßnahme). Firefox/Stereomix funktionieren nur mit `mute` oder `allow`.
+**Eine Person pro Gruppe:** In jeder Voice-Chat-Gruppe darf immer nur **eine** Person gleichzeitig live teilen. Wer es trotzdem versucht
+(`/music share` oder „Ton teilen“ auf der Seite), bekommt gesagt, wer gerade teilt. Sobald der andere fertig ist, kann der Nächste (mit demselben Link).
+
+**Browser-Tab oder ganzer PC-Ton:** Ein Browser kann nur einen **Tab** oder den **ganzen PC-Ton** übertragen – den Ton eines einzelnen Programms (z. B. iTunes)
+kann er nicht abtrennen (`windowAudio` ist nur ein Hinweis, den Browser nicht zuverlässig umsetzen). Beim ganzen PC-Ton würden die Stimmen der Gruppe aus Minecraft
+mit aufgenommen und verzögert zurückkommen. Deshalb gilt je nach `webshare.whole-pc-sound`:
+- `mute` (**Standard**): erlaubt; der Teilende hört die anderen im Voice Chat nicht, solange er so überträgt (Gruppen- und Nähe-Stimmen werden für ihn abgebrochen,
+  die Musik nicht). Niemand hört sich doppelt. Spricht er, hören ihn alle weiterhin.
+- `allow`: erlaubt, ohne Gegenmaßnahme (Stimmen kommen verzögert zurück).
+- `block`: nur Browser-Tabs; der Teilende hört die Gruppe immer normal, aber iTunes & Co. gehen nicht.
+
+Teilt jemand nur einen **Browser-Tab** (z. B. `music.apple.com`), hört er die Gruppe ganz normal und niemand hört sich doppelt – das ist der empfohlene Weg.
+Die Stummschaltung endet sofort mit der Übertragung (und automatisch, wenn der Browser nichts mehr sendet).
 
 **Piepton/Rückkopplung vermeiden:** Wer überträgt, bekommt den Live-Stream selbst nicht zurückgespielt (sonst würde sein PC ihn über den
 Systemton wieder aufnehmen).

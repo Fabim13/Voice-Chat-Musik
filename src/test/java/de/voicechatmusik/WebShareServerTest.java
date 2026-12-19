@@ -224,9 +224,9 @@ class WebShareServerTest {
         String body = get("/s/" + s.token()).body();
         for (String must : new String[]{
                 "Hallo <b>Anna</b>", "„Bandraum“", "Du musst nichts installieren",
-                "Tab-Audio teilen", "Audio teilen", "Chrome-Tab", "Ton teilen",   // Anleitung + Bild
+                "Tab-Audio teilen", "Systemaudio teilen", "Chrome-Tab", "Ton teilen",   // Anleitung + Bild
                 "id=\"volume\"", "type=\"range\"", "max=\"200\"",                    // Lautstärkeregler
-                "Firefox", "Handy", "Häufige Fragen", "Link kopieren", "iTunes", "music.apple.com", "doppelt hören", "Gesamter Bildschirm", "iTunes-Fenster"}) {
+                "Firefox", "Handy", "Häufige Fragen", "Link kopieren", "iTunes", "music.apple.com", "doppelt hören", "Gesamter Bildschirm", "nur iTunes"}) {
             assertTrue(body.contains(must), "Seite enthält nicht: " + must);
         }
     }
@@ -262,20 +262,19 @@ class WebShareServerTest {
     }
 
     @Test
-    void wholePcAudioIsRejectedInBlockModeButTabAndWindowAreFine() throws Exception {
+    void wholePcAudioIsRejectedInBlockModeButTabIsFine() throws Exception {
         WebShareServer srv = serverWith(WholePcAudio.BLOCK);
         try {
-            for (String src : new String[]{"tab", "window"}) {
-                LiveStream ok = srv.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
-                assertEquals(204, postTo(srv, "/s/" + ok.token() + "/audio?seq=0&src=" + src, new byte[9600]).statusCode(), src);
-                assertFalse(ok.systemAudio(), src + " enthält keine Minecraft-Stimmen");
-            }
-            for (String query : new String[]{"?seq=0&src=system", "?seq=0&src=device", "?seq=0"}) {
+            LiveStream ok = srv.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
+            assertEquals(204, postTo(srv, "/s/" + ok.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode());
+            assertFalse(ok.systemAudio(), "ein Browser-Tab enthält keine Minecraft-Stimmen");
+            // Ein Fenster liefert in Browsern keinen sauberen Einzel-Ton (windowAudio ist nur ein Hinweis) -> wie ganzer PC-Ton behandeln
+            for (String query : new String[]{"?seq=0&src=window", "?seq=0&src=system", "?seq=0&src=device", "?seq=0"}) {
                 LiveStream bad = srv.create(UUID.randomUUID(), "B", UUID.randomUUID(), "G", null);
                 HttpResponse<String> r = postTo(srv, "/s/" + bad.token() + "/audio" + query, new byte[9600]);
                 assertEquals(403, r.statusCode(), query);
                 assertTrue(r.body().contains("doppelt"), "Erklärung für den Nutzer: " + r.body());
-                assertTrue(bad.isEnded());
+                assertFalse(bad.isEnded(), "Link bleibt gültig, damit der Nutzer es gleich mit einem Browser-Tab versuchen kann");
                 assertEquals(0, bad.bufferedBytes(), "abgelehnter Ton wird nicht eingereiht");
             }
         } finally {
@@ -307,7 +306,7 @@ class WebShareServerTest {
                         HttpResponse.BodyHandlers.ofString()).body();
                 assertTrue(page.contains("const WHOLE_PC = '" + mode.id() + "'"), mode.name());
                 assertFalse(page.contains("{{"), "alle Platzhalter ersetzt");
-                assertTrue(page.contains("windowAudio: 'window'"));
+                assertFalse(page.contains("windowAudio"), "windowAudio ist nur ein Hinweis und wird von Browsern nicht zuverlässig umgesetzt");
             } finally {
                 srv.stop();
             }
@@ -316,10 +315,77 @@ class WebShareServerTest {
 
     @Test
     void wholePcAudioConfigParsing() {
-        assertEquals(WholePcAudio.BLOCK, WholePcAudio.parse(null));
-        assertEquals(WholePcAudio.BLOCK, WholePcAudio.parse("quatsch"));
+        assertEquals(WholePcAudio.MUTE, WholePcAudio.parse(null), "Standard: erlaubt, aber ohne Doppelstimmen");
+        assertEquals(WholePcAudio.MUTE, WholePcAudio.parse("quatsch"));
         assertEquals(WholePcAudio.MUTE, WholePcAudio.parse(" Mute "));
         assertEquals(WholePcAudio.ALLOW, WholePcAudio.parse("ALLOW"));
         assertEquals(WholePcAudio.BLOCK, WholePcAudio.parse("block"));
+    }
+
+    @Test
+    void onlyOnePersonPerGroupCanShareAtATime() throws Exception {
+        UUID group = UUID.randomUUID();
+        LiveStream anna = server.create(UUID.randomUUID(), "Anna", group, "Band", null);
+        LiveStream ben = server.create(UUID.randomUUID(), "Ben", group, "Band", null);
+        LiveStream other = server.create(UUID.randomUUID(), "Carla", UUID.randomUUID(), "Andere Gruppe", null);
+
+        assertEquals(204, post("/s/" + anna.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode());
+        assertNotNull(server.activeSharer(group, ben.playerId()), "Anna teilt jetzt");
+        assertNull(server.activeSharer(group, anna.playerId()), "für Anna selbst gibt es keinen anderen Teilenden");
+
+        HttpResponse<String> denied = post("/s/" + ben.token() + "/audio?seq=0&src=tab", new byte[9600]);
+        assertEquals(403, denied.statusCode());
+        assertTrue(denied.body().contains("Anna"), "Meldung nennt den aktuellen Teilenden: " + denied.body());
+        assertTrue(denied.body().contains("nur eine Person gleichzeitig"));
+        assertEquals(0, ben.bufferedBytes(), "abgelehnter Ton wird nicht eingereiht");
+        assertFalse(ben.isEnded(), "Link bleibt gültig, Ben kann es später noch einmal versuchen");
+
+        // eine andere Gruppe ist nicht betroffen
+        assertEquals(204, post("/s/" + other.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode());
+
+        // Anna beendet -> Ben darf mit demselben Link
+        assertEquals(204, post("/s/" + anna.token() + "/stop", new byte[0]).statusCode());
+        assertEquals(204, post("/s/" + ben.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode());
+    }
+
+    @Test
+    void unusedLinksOfOthersDoNotBlockTheGroup() throws Exception {
+        UUID group = UUID.randomUUID();
+        server.create(UUID.randomUUID(), "Nur-Link", group, "G", null);   // Link erzeugt, aber nie benutzt
+        LiveStream ben = server.create(UUID.randomUUID(), "Ben", group, "G", null);
+        assertEquals(204, post("/s/" + ben.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode());
+    }
+
+    @Test
+    void simultaneousFirstBlocksInTheSameGroupLetExactlyOneWin() throws Exception {
+        UUID group = UUID.randomUUID();
+        int n = 6;
+        java.util.List<LiveStream> streams = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            streams.add(server.create(UUID.randomUUID(), "P" + i, group, "G", null));
+        }
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<Integer>> results = new java.util.ArrayList<>();
+        for (LiveStream s : streams) {
+            results.add(pool.submit(() -> {
+                go.await();
+                return post("/s/" + s.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode();
+            }));
+        }
+        go.countDown();
+        int ok = 0, denied = 0;
+        for (java.util.concurrent.Future<Integer> f : results) {
+            int code = f.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            if (code == 204) {
+                ok++;
+            } else if (code == 403) {
+                denied++;
+            }
+        }
+        pool.shutdownNow();
+        assertEquals(1, ok, "genau eine Übertragung pro Gruppe");
+        assertEquals(n - 1, denied);
+        assertEquals(1, connects.get(), "nur der Gewinner schaltet sich in die Sitzung");
     }
 }
