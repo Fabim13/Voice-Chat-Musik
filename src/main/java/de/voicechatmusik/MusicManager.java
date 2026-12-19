@@ -17,15 +17,10 @@ final class MusicManager {
     private final MusikPlugin plugin;
     private final Map<UUID, MusicSession> sessions = new ConcurrentHashMap<>();
     private final Set<UUID> muted = ConcurrentHashMap.newKeySet();
-    private final SharerVoiceMute voiceMute = new SharerVoiceMute();
     private volatile VoicechatServerApi api;
 
     MusicManager(MusikPlugin plugin) {
         this.plugin = plugin;
-    }
-
-    SharerVoiceMute voiceMute() {
-        return voiceMute;
     }
 
     void setApi(VoicechatServerApi api) {
@@ -127,13 +122,6 @@ final class MusicManager {
 
     /** Läuft jede Sekunde im Hauptthread: Mitglieder aller Sitzungen abgleichen. */
     void tick() {
-        for (LiveStream finished : voiceMute.removeFinished()) {
-            Player p = plugin.getServer().getPlayer(finished.playerId());
-            if (p != null && voiceMute.isEnabled()) {
-                p.sendMessage(net.kyori.adventure.text.Component.text("[Musik] Deine Übertragung ist beendet – du hörst die Gruppe wieder.",
-                        net.kyori.adventure.text.format.NamedTextColor.YELLOW));
-            }
-        }
         VoicechatServerApi a = api;
         if (a == null || sessions.isEmpty()) {
             return;
@@ -187,7 +175,6 @@ final class MusicManager {
     }
 
     void shutdown() {
-        voiceMute.clear();
         for (MusicSession session : sessions.values()) {
             session.shutdown();
         }
