@@ -41,6 +41,7 @@ final class WebShareServer {
 
     static final int MAX_BODY = 65536;
     static final long UNUSED_TTL_MINUTES = 10;
+    private static final long ACTIVE_MILLIS = 10_000;   // so lange gilt eine Übertragung ohne neue Daten noch als aktiv
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{32,64}");
 
     private final HttpServer server;
@@ -54,6 +55,7 @@ final class WebShareServer {
         return t;
     });
     private final SecureRandom random = new SecureRandom();
+    private final Object connectLock = new Object();   // macht „erster Block = Übertragung beginnt“ atomar (nur einer pro Gruppe)
 
     /**
      * @param onConnect wird beim ersten Audio-Block aufgerufen; gibt null zurück (ok) oder eine Fehlermeldung (Ablehnung).
@@ -234,32 +236,60 @@ final class WebShareServer {
             }
         }
         if (!stream.isConnected()) {
-            // Was wird geteilt? Nur ein Browser-Tab enthält keine Minecraft-Stimmen; alles andere (oder unbekannt) schon.
-            String src = queryParam(query, "src");
-            stream.setSystemAudio(!("tab".equals(src) || "window".equals(src)));
-            if (stream.systemAudio() && wholePc.get() == WholePcAudio.BLOCK) {
-                stream.end();
-                streams.remove(stream.token());
-                text(ex, 403, "Der ganze PC-Ton ist auf diesem Server nicht erlaubt, weil sich sonst alle doppelt hören würden. "
-                        + "Bitte teile einen Browser-Tab oder ein einzelnes Fenster.");
-                return;
+            synchronized (connectLock) {
+                if (!stream.isConnected()) {
+                    // Was wird geteilt? Nur ein Browser-Tab enthält keine Minecraft-Stimmen; alles andere (oder unbekannt) schon.
+                    String src = queryParam(query, "src");
+                    stream.setSystemAudio(!"tab".equals(src));
+                    if (stream.systemAudio() && wholePc.get() == WholePcAudio.BLOCK) {
+                        // Link bleibt gültig: der Nutzer kann es gleich noch einmal mit einem Browser-Tab versuchen
+                        text(ex, 403, "Der ganze PC-Ton ist auf diesem Server nicht erlaubt, weil sich sonst alle doppelt hören würden. "
+                                + "Bitte teile einen Browser-Tab (z. B. music.apple.com).");
+                        return;
+                    }
+                    // Pro Gruppe darf immer nur eine Person gleichzeitig live teilen
+                    LiveStream other = activeSharer(stream.groupId(), stream.playerId());
+                    if (other != null) {
+                        text(ex, 403, "In deiner Gruppe teilt gerade " + other.playerName() + " Musik live. Es darf immer nur eine Person gleichzeitig teilen. "
+                                + "Sobald " + other.playerName() + " fertig ist, kannst du es mit „Ton teilen“ noch einmal versuchen.");
+                        return;
+                    }
+                    push(stream, seq, body);
+                    if (stream.markConnected()) {
+                        String error = onConnect.apply(stream);
+                        if (error != null) {
+                            stream.end();
+                            streams.remove(stream.token());
+                            text(ex, 403, error);
+                            return;
+                        }
+                    }
+                    ex.sendResponseHeaders(204, -1);
+                    return;
+                }
             }
         }
+        push(stream, seq, body);
+        ex.sendResponseHeaders(204, -1);
+    }
+
+    private static void push(LiveStream stream, long seq, byte[] body) {
         if (seq >= 0) {
             stream.push(seq, body);
         } else {
             stream.push(body);
         }
-        if (stream.markConnected()) {
-            String error = onConnect.apply(stream);
-            if (error != null) {
-                stream.end();
-                streams.remove(stream.token());
-                text(ex, 403, error);
-                return;
+    }
+
+    /** Die Person, die in dieser Gruppe gerade live teilt (außer {@code except}), sonst null. */
+    LiveStream activeSharer(UUID groupId, UUID except) {
+        for (LiveStream s : streams.values()) {
+            if (s.groupId().equals(groupId) && !s.playerId().equals(except)
+                    && s.isConnected() && !s.isEnded() && s.millisSinceData() < ACTIVE_MILLIS) {
+                return s;
             }
         }
-        ex.sendResponseHeaders(204, -1);
+        return null;
     }
 
     static String queryParam(String query, String name) {
