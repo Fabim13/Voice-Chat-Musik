@@ -45,6 +45,10 @@ eines einzelnen Programms nicht abtrennen, und im ganzen PC-Ton wären auch die 
 doppelt hören. Mit einem Browser-Tab hört der Teilende die Gruppe ganz normal, und niemand hört sich doppelt. Statt iTunes also `music.apple.com`, statt der
 Spotify-App `open.spotify.com`. Die Seite fragt nur Tabs an, prüft die Auswahl und der Server lehnt alles andere ab.
 
+**Direkt zum Anklicken:** Oben auf der Seite stehen die gängigen Musikdienste als Knöpfe (YouTube, YouTube Music, Spotify, Apple Music, SoundCloud,
+Amazon Music, Deezer, TIDAL). Sie öffnen sich in einem **neuen Tab** (ohne Zugriff auf die Share-Seite). Die ausführliche Anleitung mit Bild ist
+**aufklappbar** (standardmäßig zu) und klappt von selbst auf, wenn etwas nicht geklappt hat (z. B. Haken vergessen).
+
 **Eine Person pro Gruppe:** In jeder Voice-Chat-Gruppe darf immer nur **eine** Person gleichzeitig live teilen. Wer es trotzdem versucht (`/music share` oder
 „Ton teilen“), bekommt gesagt, wer gerade teilt; sobald der andere fertig ist, kann der Nächste (mit demselben Link).
 

@@ -331,4 +331,18 @@ class WebShareServerTest {
         assertEquals(n - 1, denied);
         assertEquals(1, connects.get(), "nur der Gewinner schaltet sich in die Sitzung");
     }
+
+    @Test
+    void pageHasClickableMusicLinksAndCollapsedGuide() throws Exception {
+        LiveStream s = create("Anna", "Bandraum");
+        String page = get("/s/" + s.token()).body();
+        for (String url : new String[]{"https://www.youtube.com/", "https://music.youtube.com/", "https://open.spotify.com/", "https://music.apple.com/",
+                "https://soundcloud.com/", "https://music.amazon.de/", "https://www.deezer.com/", "https://listen.tidal.com/"}) {
+            String link = "<a href=\"" + url + "\" target=\"_blank\" rel=\"noopener noreferrer\">";
+            assertTrue(page.contains(link), "Link öffnet in neuem Tab und ohne Zugriff auf diese Seite: " + url);
+        }
+        assertTrue(page.contains("<details id=\"how\">"), "Anleitung ist aufklappbar und standardmäßig zu");
+        assertFalse(page.contains("<details id=\"how\" open"), "Anleitung ist anfangs zugeklappt");
+        assertTrue(page.contains("Anleitung ausführlich"));
+    }
 }
