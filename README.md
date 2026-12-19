@@ -28,18 +28,29 @@ Im Voice-Chat-Menü gibt es eine eigene Lautstärke-Kategorie **„Musik"**.
 
 ## Permissions
 - `voicechatmusik.use` (Standard: alle) – Befehle nutzen
-- `voicechatmusik.share` (Standard: alle) – `/music share`
+- `voicechatmusik.share` (Standard: alle) – `/music share` (Browser-Tab live teilen)
 - `voicechatmusik.admin` (Standard: OP) – `/music reload` und `/music selftest`
 - `voicechatmusik.url` (Standard: OP) – Links und `ytsearch:`/`scsearch:` nutzen (YouTube, SoundCloud, Bandcamp, Vimeo, direkte Audio-Links). Playlist-Links reihen alle Titel ein (bis `max-queue-size`); ein Link mit `&list=` plus gewähltem Video (`watch?v=…&list=…`) spielt nur dieses Video.
 
 Wenn die letzte Person die Gruppe verlässt, endet die Sitzung automatisch.
 
-## Windows-Sound live teilen (`/music share`)
-Ohne Zusatzprogramm: Der Spieler gibt `/music share` ein und bekommt einen persönlichen Link. Auf der Seite
-klickt er „Ton teilen“, wählt in Chrome/Edge einen **Chrome-Tab** (+ „Tab-Audio teilen“) oder das **Fenster** eines Programms
-wie iTunes (+ „Audio teilen“). Der Browser schickt den Ton an den Server, das Plugin spielt ihn live
-an die Voice-Chat-Gruppe (unterbricht den laufenden Titel; danach geht die Warteschlange weiter). `/music skip|stop` oder
-„Beenden“ auf der Seite beendet die Übertragung. Verzögerung etwa 0,5 s.
+## Musik aus dem Browser live teilen (`/music share`)
+Ohne Zusatzprogramm: Der Spieler startet seine Musik in einem **Browser-Tab** (YouTube, Spotify Web, SoundCloud, `music.apple.com` …), gibt `/music share` ein
+und bekommt einen persönlichen Link. Auf der Seite klickt er „Ton teilen“, wählt in Chrome/Edge den **Chrome-Tab** mit der Musik und setzt den Haken bei
+**„Tab-Audio teilen“**. Der Browser schickt den Ton des Tabs an den Server, das Plugin spielt ihn live an die Voice-Chat-Gruppe (unterbricht den laufenden
+Titel; danach geht die Warteschlange weiter). `/music skip|stop` oder „Beenden“ auf der Seite beendet die Übertragung. Verzögerung etwa 0,5 s.
+
+**Nur Browser-Tabs.** Programme wie iTunes oder die Spotify-App, der ganze Bildschirm und Fenster werden bewusst nicht unterstützt: Ein Browser kann den Ton
+eines einzelnen Programms nicht abtrennen, und im ganzen PC-Ton wären auch die Stimmen der Gruppe aus Minecraft, die verzögert zurückkämen – alle würden sich
+doppelt hören. Mit einem Browser-Tab hört der Teilende die Gruppe ganz normal, und niemand hört sich doppelt. Statt iTunes also `music.apple.com`, statt der
+Spotify-App `open.spotify.com`. Die Seite fragt nur Tabs an, prüft die Auswahl und der Server lehnt alles andere ab.
+
+**Eine Person pro Gruppe:** In jeder Voice-Chat-Gruppe darf immer nur **eine** Person gleichzeitig live teilen. Wer es trotzdem versucht (`/music share` oder
+„Ton teilen“), bekommt gesagt, wer gerade teilt; sobald der andere fertig ist, kann der Nächste (mit demselben Link).
+
+**Die Seite erklärt alles Schritt für Schritt** in einfacher Sprache, mit nachgebautem Browser-Fenster, eigenen Hinweisen für Firefox/Safari/Handy (dort geht es nicht,
+„Link kopieren“ für Chrome/Edge) und einer Hilfe-Rubrik. Sie hat einen **Lautstärkeregler** (0–200 %, auch während der Übertragung verstellbar, Pegelanzeige,
+„Zu laut“-Warnung); er wirkt zusätzlich zu `/music volume`. Wer überträgt, bekommt den Live-Stream nicht zurückgespielt (er hört die Musik an seinem PC).
 
 Einrichtung: **keine.** Die Funktion ist standardmäßig an. Das Plugin erzeugt beim ersten Start selbst ein HTTPS-Zertifikat
 (`plugins/VoiceChatMusik/webshare-selfsigned.p12`) und baut den Link automatisch aus der Adresse, mit der sich der Spieler
@@ -52,32 +63,7 @@ oder ein eigenes Zertifikat per `webshare.ssl-keystore` eintragen – das ist ni
 
 Sicherheit: Der Link enthält ein zufälliges 256-Bit-Token, ist an Spieler **und** Gruppe gebunden, gilt 10 Minuten ungenutzt,
 wird beim nächsten `/music share` ersetzt und endet, wenn der Spieler die Gruppe verlässt. Wer den Link hat, kann in diese Gruppe
-übertragen – nicht weitergeben. Den ganzen PC-Ton (Systemaudio) gibt es nur unter Windows (Chrome/Edge); auf macOS/Linux nur Tab-Audio.
-
-**Die Seite erklärt alles Schritt für Schritt** (in einfacher Sprache, mit nachgebautem Browser-Fenster, eigenen Hinweisen für Firefox/Safari/Handy
-und einer Hilfe-Rubrik) und hat einen **Lautstärkeregler** (0–200 %, auch während der Übertragung verstellbar, mit Pegelanzeige und „Zu laut“-Warnung).
-Der Regler wirkt zusätzlich zu `/music volume` der Gruppe.
-
-**Eine Person pro Gruppe:** In jeder Voice-Chat-Gruppe darf immer nur **eine** Person gleichzeitig live teilen. Wer es trotzdem versucht
-(`/music share` oder „Ton teilen“ auf der Seite), bekommt gesagt, wer gerade teilt. Sobald der andere fertig ist, kann der Nächste (mit demselben Link).
-
-**Browser-Tab oder ganzer PC-Ton:** Ein Browser kann nur einen **Tab** oder den **ganzen PC-Ton** übertragen – den Ton eines einzelnen Programms (z. B. iTunes)
-kann er nicht abtrennen (`windowAudio` ist nur ein Hinweis, den Browser nicht zuverlässig umsetzen). Beim ganzen PC-Ton würden die Stimmen der Gruppe aus Minecraft
-mit aufgenommen und verzögert zurückkommen. Deshalb gilt je nach `webshare.whole-pc-sound`:
-- `mute` (**Standard**): erlaubt; der Teilende hört die anderen im Voice Chat nicht, solange er so überträgt (Gruppen- und Nähe-Stimmen werden für ihn abgebrochen,
-  die Musik nicht). Niemand hört sich doppelt. Spricht er, hören ihn alle weiterhin.
-- `allow`: erlaubt, ohne Gegenmaßnahme (Stimmen kommen verzögert zurück).
-- `block`: nur Browser-Tabs; der Teilende hört die Gruppe immer normal, aber iTunes & Co. gehen nicht.
-
-Teilt jemand nur einen **Browser-Tab** (z. B. `music.apple.com`), hört er die Gruppe ganz normal und niemand hört sich doppelt – das ist der empfohlene Weg.
-Die Stummschaltung endet sofort mit der Übertragung (und automatisch, wenn der Browser nichts mehr sendet).
-
-**Piepton/Rückkopplung vermeiden:** Wer überträgt, bekommt den Live-Stream selbst nicht zurückgespielt (sonst würde sein PC ihn über den
-Systemton wieder aufnehmen).
-
-**Firefox** kann den Ton von Bildschirm/Tab technisch nicht teilen. Die Seite erkennt das und bietet unter „Firefox oder kein Ton?“ einen
-zweiten Weg an: ein Audio-Eingabegerät übertragen, das den Windows-Sound enthält – z. B. das in Windows eingebaute **„Stereo Mix“**
-(Soundeinstellungen → Aufnahme → Rechtsklick → „Deaktivierte Geräte anzeigen“ → aktivieren). Das geht auch in Chrome/Edge.
+übertragen – nicht weitergeben. Der Browser-Tab-Ton geht nur in Chrome/Edge am Computer (nicht Firefox, Safari, Handy).
 
 ## YouTube-Hinweis
 YouTube sperrt Rechenzentrums-IPs häufig („Sign in to confirm you're not a bot"). Hilft das nicht,

@@ -224,102 +224,45 @@ class WebShareServerTest {
         String body = get("/s/" + s.token()).body();
         for (String must : new String[]{
                 "Hallo <b>Anna</b>", "„Bandraum“", "Du musst nichts installieren",
-                "Tab-Audio teilen", "Systemaudio teilen", "Chrome-Tab", "Ton teilen",   // Anleitung + Bild
+                "Tab-Audio teilen", "Chrome-Tab", "Ton teilen",   // Anleitung + Bild
                 "id=\"volume\"", "type=\"range\"", "max=\"200\"",                    // Lautstärkeregler
-                "Firefox", "Handy", "Häufige Fragen", "Link kopieren", "iTunes", "music.apple.com", "doppelt hören", "Gesamter Bildschirm", "nur iTunes"}) {
+                "Firefox", "Handy", "Häufige Fragen", "Link kopieren", "iTunes", "music.apple.com", "doppelt hören", "Es kann nur der Ton eines"}) {
             assertTrue(body.contains(must), "Seite enthält nicht: " + must);
         }
     }
 
     @Test
-    void sourceParameterDecidesWhetherWholePcSoundIsShared() throws Exception {
+    void onlyBrowserTabAudioIsAccepted() throws Exception {
         LiveStream tab = create("A", "G");
         assertEquals(204, post("/s/" + tab.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode());
-        assertFalse(tab.systemAudio(), "Browser-Tab enthält keine Minecraft-Stimmen");
 
-        LiveStream pc = create("B", "G");
-        assertEquals(204, post("/s/" + pc.token() + "/audio?seq=0&src=system", new byte[9600]).statusCode());
-        assertTrue(pc.systemAudio());
-
-        LiveStream unknown = create("C", "G");
-        assertEquals(204, post("/s/" + unknown.token() + "/audio?seq=0", new byte[9600]).statusCode());
-        assertTrue(unknown.systemAudio(), "ohne Angabe sicherheitshalber wie ganzer PC-Ton behandeln");
-
-        // später kann die Quelle nicht mehr umgestellt werden
-        assertEquals(204, post("/s/" + pc.token() + "/audio?seq=1&src=tab", new byte[9600]).statusCode());
-        assertTrue(pc.systemAudio());
-    }
-
-    private WebShareServer serverWith(WholePcAudio mode) throws Exception {
-        WebShareServer srv = new WebShareServer("127.0.0.1", 0, null, x -> null, () -> mode);
-        srv.start();
-        return srv;
-    }
-
-    private HttpResponse<String> postTo(WebShareServer srv, String path, byte[] body) throws Exception {
-        return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + srv.port() + path))
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    @Test
-    void wholePcAudioIsRejectedInBlockModeButTabIsFine() throws Exception {
-        WebShareServer srv = serverWith(WholePcAudio.BLOCK);
-        try {
-            LiveStream ok = srv.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
-            assertEquals(204, postTo(srv, "/s/" + ok.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode());
-            assertFalse(ok.systemAudio(), "ein Browser-Tab enthält keine Minecraft-Stimmen");
-            // Ein Fenster liefert in Browsern keinen sauberen Einzel-Ton (windowAudio ist nur ein Hinweis) -> wie ganzer PC-Ton behandeln
-            for (String query : new String[]{"?seq=0&src=window", "?seq=0&src=system", "?seq=0&src=device", "?seq=0"}) {
-                LiveStream bad = srv.create(UUID.randomUUID(), "B", UUID.randomUUID(), "G", null);
-                HttpResponse<String> r = postTo(srv, "/s/" + bad.token() + "/audio" + query, new byte[9600]);
-                assertEquals(403, r.statusCode(), query);
-                assertTrue(r.body().contains("doppelt"), "Erklärung für den Nutzer: " + r.body());
-                assertFalse(bad.isEnded(), "Link bleibt gültig, damit der Nutzer es gleich mit einem Browser-Tab versuchen kann");
-                assertEquals(0, bad.bufferedBytes(), "abgelehnter Ton wird nicht eingereiht");
-            }
-        } finally {
-            srv.stop();
+        for (String src : new String[]{"system", "window", "device", "monitor"}) {
+            LiveStream other = create("B" + src, "G" + src);   // eigene Gruppe, damit „eine Person pro Gruppe“ nicht dazwischenfunkt
+            HttpResponse<String> r = post("/s/" + other.token() + "/audio?seq=0&src=" + src, new byte[9600]);
+            assertEquals(403, r.statusCode(), src);
+            assertTrue(r.body().contains("Browser-Tab") && r.body().contains("doppelt"), "Erklärung für den Nutzer: " + r.body());
+            assertEquals(0, other.bufferedBytes(), "abgelehnter Ton wird nicht eingereiht");
+            assertFalse(other.isEnded(), "Link bleibt gültig, der Nutzer kann es gleich mit einem Tab noch einmal versuchen");
+            // und mit einem Browser-Tab klappt es danach mit demselben Link
+            assertEquals(204, post("/s/" + other.token() + "/audio?seq=0&src=tab", new byte[9600]).statusCode(), src);
         }
     }
 
     @Test
-    void muteAndAllowModesAcceptWholePcAudio() throws Exception {
-        for (WholePcAudio mode : new WholePcAudio[]{WholePcAudio.MUTE, WholePcAudio.ALLOW}) {
-            WebShareServer srv = serverWith(mode);
-            try {
-                LiveStream s = srv.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
-                assertEquals(204, postTo(srv, "/s/" + s.token() + "/audio?seq=0&src=system", new byte[9600]).statusCode(), mode.name());
-                assertTrue(s.systemAudio());
-            } finally {
-                srv.stop();
-            }
+    void pageIsBrowserTabOnly() throws Exception {
+        LiveStream s = create("Anna", "Bandraum");
+        String page = get("/s/" + s.token()).body();
+        assertFalse(page.contains("{{"), "alle Platzhalter ersetzt");
+        for (String must : new String[]{"monitorTypeSurfaces: 'exclude'", "selfBrowserSurface: 'exclude'", "systemAudio: 'exclude'",
+                "displaySurface: 'browser'", "&src=tab"}) {
+            assertTrue(page.contains(must), "Seite fragt nur Tabs an: " + must);
         }
-    }
-
-    @Test
-    void pageKnowsTheConfiguredModeAndAsksOnlyForTabAndWindowAudioWhenBlocked() throws Exception {
-        for (WholePcAudio mode : WholePcAudio.values()) {
-            WebShareServer srv = serverWith(mode);
-            try {
-                LiveStream s = srv.create(UUID.randomUUID(), "A", UUID.randomUUID(), "G", null);
-                String page = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + srv.port() + "/s/" + s.token())).build(),
-                        HttpResponse.BodyHandlers.ofString()).body();
-                assertTrue(page.contains("const WHOLE_PC = '" + mode.id() + "'"), mode.name());
-                assertFalse(page.contains("{{"), "alle Platzhalter ersetzt");
-                assertFalse(page.contains("windowAudio"), "windowAudio ist nur ein Hinweis und wird von Browsern nicht zuverlässig umgesetzt");
-            } finally {
-                srv.stop();
-            }
+        for (String gone : new String[]{"windowAudio", "Stereomix", "Systemaudio teilen", "WHOLE_PC", "devload", "Ton aus einem Programm"}) {
+            assertFalse(page.contains(gone), "entfernt: " + gone);
         }
-    }
-
-    @Test
-    void wholePcAudioConfigParsing() {
-        assertEquals(WholePcAudio.MUTE, WholePcAudio.parse(null), "Standard: erlaubt, aber ohne Doppelstimmen");
-        assertEquals(WholePcAudio.MUTE, WholePcAudio.parse("quatsch"));
-        assertEquals(WholePcAudio.MUTE, WholePcAudio.parse(" Mute "));
-        assertEquals(WholePcAudio.ALLOW, WholePcAudio.parse("ALLOW"));
-        assertEquals(WholePcAudio.BLOCK, WholePcAudio.parse("block"));
+        // iTunes & Co. werden nur noch als „geht nicht“ erklärt
+        assertTrue(page.contains("Programme wie iTunes oder die Spotify-App gehen nicht"));
+        assertTrue(page.contains("music.apple.com"));
     }
 
     @Test

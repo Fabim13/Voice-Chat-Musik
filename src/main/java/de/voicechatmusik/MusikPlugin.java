@@ -28,7 +28,6 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
     private LavaSupport lava;
     private WebShareServer web;
     private String webPublicUrl;
-    private volatile WholePcAudio wholePc = WholePcAudio.MUTE;
     private String webScheme = "https";
     private int webPort;
     private volatile Path musicDir;
@@ -53,7 +52,6 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             return;
         }
         service.registerPlugin(new MusikVoicechatPlugin(manager));
-        applyWholePcPolicy();
         startWebShare();
 
         getServer().getScheduler().runTaskTimer(this, manager::tick, 20L, 20L);
@@ -72,11 +70,6 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
         if (lava != null) {
             lava.shutdown();
         }
-    }
-
-    private void applyWholePcPolicy() {
-        wholePc = WholePcAudio.parse(getConfig().getString("webshare.whole-pc-sound", "mute"));
-        manager.voiceMute().setEnabled(wholePc == WholePcAudio.MUTE);
     }
 
     private void startWebShare() {
@@ -99,7 +92,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 ssl = SelfSignedCert.loadOrCreate(getDataFolder().toPath().resolve("webshare-selfsigned.p12"));
                 mode = "https (automatisch erzeugtes Zertifikat)";
             }
-            web = new WebShareServer(getConfig().getString("webshare.bind", "0.0.0.0"), port, ssl, this::onShareConnect, () -> wholePc);
+            web = new WebShareServer(getConfig().getString("webshare.bind", "0.0.0.0"), port, ssl, this::onShareConnect);
             web.start();
             String url = getConfig().getString("webshare.public-url", "");
             webPublicUrl = url == null || url.isBlank() ? null : url.replaceAll("/+$", "");
@@ -150,16 +143,6 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             return "Die Musik-Sitzung wurde beendet. Gib im Spiel erneut /music share ein.";
         }
         stream.session().playNow(Track.ofLive(stream));
-        if (stream.systemAudio() && wholePc == WholePcAudio.MUTE) {
-            manager.voiceMute().register(stream);
-            getServer().getScheduler().runTask(this, () -> {
-                Player p = getServer().getPlayer(stream.playerId());
-                if (p != null) {
-                    p.sendMessage(Component.text("[Musik] Du teilst deinen ganzen PC-Ton: Damit sich niemand doppelt hört, hörst du die anderen "
-                            + "im Voice Chat nicht, solange die Übertragung läuft. Tipp: Teile nur einen Browser-Tab, dann hörst du alle normal.", NamedTextColor.YELLOW));
-                }
-            });
-        }
         return null;
     }
 
@@ -185,7 +168,6 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 return true;
             }
             reloadConfig();
-            applyWholePcPolicy();
             musicDir = getDataFolder().toPath().resolve(getConfig().getString("music-folder", "music")).normalize();
             sender.sendMessage(Component.text("[Musik] Konfiguration neu geladen (" + listFiles().size() + " Titel im Musik-Ordner).", NamedTextColor.YELLOW));
             return true;
@@ -272,7 +254,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 player.sendMessage(Component.text(link, NamedTextColor.AQUA)
                         .clickEvent(net.kyori.adventure.text.event.ClickEvent.openUrl(link))
                         .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("Im Browser öffnen"))));
-                player.sendMessage(Component.text("Dort „Ton teilen“ klicken und Tab bzw. Bildschirm samt Ton auswählen (Chrome/Edge).", NamedTextColor.GRAY));
+                player.sendMessage(Component.text("Starte deine Musik vorher in einem Browser-Tab (z. B. YouTube, Spotify Web, music.apple.com). Auf der Seite „Ton teilen“ klicken, den Tab auswählen und „Tab-Audio teilen“ anhaken (Chrome/Edge). Nur der Ton dieses Tabs wird übertragen.", NamedTextColor.GRAY));
                 if (webScheme.equals("https") && webPublicUrl == null) {
                     player.sendMessage(Component.text("Hinweis: Beim ersten Mal warnt der Browser vor dem Zertifikat – das ist normal (selbst erzeugt). "
                             + "Auf „Erweitert“ → „Weiter zu … (unsicher)“ klicken.", NamedTextColor.GRAY));
