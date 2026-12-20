@@ -45,6 +45,11 @@ eines einzelnen Programms nicht abtrennen, und im ganzen PC-Ton wären auch die 
 doppelt hören. Mit einem Browser-Tab hört der Teilende die Gruppe ganz normal, und niemand hört sich doppelt. Statt iTunes also `music.apple.com`, statt der
 Spotify-App `open.spotify.com`. Die Seite fragt nur Tabs an, prüft die Auswahl und der Server lehnt alles andere ab.
 
+**Lautstärke:** Die Seite hat einen Regler (0–200 %). Dazu gibt es den Haken **„Lautstärke automatisch angleichen“** (standardmäßig an): Ein Browser teilt den
+Ton so, wie der Tab ihn abspielt – stellt jemand bei YouTube/Spotify leiser, würde es auch für die Gruppe leiser. Mit dem Haken gleicht die Seite das aus
+(Zielpegel etwa −16 dBFS; nach einer Änderung in rund 5 Sekunden wieder ausgeglichen; kurze laute Ausreißer werden sofort abgefangen, bei Stille bleibt die
+Verstärkung stehen), und **nur der Regler auf der Seite** bestimmt die Lautstärke. Ohne den Haken gilt die Lautstärke aus dem Tab.
+
 **Direkt zum Anklicken:** Oben auf der Seite stehen die gängigen Musikdienste als Knöpfe (YouTube, YouTube Music, Spotify, Apple Music, SoundCloud,
 Amazon Music, Deezer, TIDAL). Sie öffnen sich in einem **neuen Tab** (ohne Zugriff auf die Share-Seite). Die ausführliche Anleitung mit Bild ist
 **aufklappbar** (standardmäßig zu) und klappt von selbst auf, wenn etwas nicht geklappt hat (z. B. Haken vergessen).
