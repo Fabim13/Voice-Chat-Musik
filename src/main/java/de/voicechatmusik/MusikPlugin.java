@@ -404,8 +404,10 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 return "Ungültiger Link.";
             }
             for (java.net.InetAddress a : java.net.InetAddress.getAllByName(host)) {
+                boolean ula = a instanceof java.net.Inet6Address && (a.getAddress()[0] & 0xFE) == 0xFC;
+                boolean cgnat = a instanceof java.net.Inet4Address && (a.getAddress()[0] & 0xFF) == 100 && (a.getAddress()[1] & 0xC0) == 64;
                 if (a.isLoopbackAddress() || a.isAnyLocalAddress() || a.isSiteLocalAddress()
-                        || a.isLinkLocalAddress() || a.isMulticastAddress()) {
+                        || a.isLinkLocalAddress() || a.isMulticastAddress() || ula || cgnat) {
                     return "Links auf interne Adressen sind nicht erlaubt.";
                 }
             }
@@ -456,6 +458,25 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             return null;
         }
         return Track.ofFile(file);
+    }
+
+    /** Zwischengespeicherte Dateiliste fuer die Tab-Vervollstaendigung (kein Files.walk pro Tastendruck). */
+    private volatile List<String> cachedFiles = List.of();
+    private volatile long cachedFilesAt = 0L;
+    private final java.util.concurrent.atomic.AtomicBoolean refreshingFiles = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    private List<String> cachedFileList() {
+        if (System.currentTimeMillis() - cachedFilesAt > 30_000L && refreshingFiles.compareAndSet(false, true)) {
+            getServer().getScheduler().runTaskAsynchronously(this, () -> {
+                try {
+                    cachedFiles = listFiles();
+                    cachedFilesAt = System.currentTimeMillis();
+                } finally {
+                    refreshingFiles.set(false);
+                }
+            });
+        }
+        return cachedFiles;
     }
 
     private List<String> listFiles() {
@@ -513,7 +534,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
             return filter(SUBCOMMANDS, args[0]);
         }
         if (args.length >= 2 && args[0].equalsIgnoreCase("play")) {
-            return filter(listFiles(), String.join(" ", List.of(args).subList(1, args.length)));
+            return filter(cachedFileList(), String.join(" ", List.of(args).subList(1, args.length)));
         }
         return new ArrayList<>();
     }
