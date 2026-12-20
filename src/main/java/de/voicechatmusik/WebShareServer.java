@@ -65,6 +65,15 @@ final class WebShareServer {
         try (InputStream in = WebShareServer.class.getResourceAsStream("/share.html")) {
             this.page = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
+        // Langsame Verbindungen (Slowloris) duerfen die Worker-Threads nicht dauerhaft blockieren:
+        // Zeitlimit fuer das Einlesen einer Anfrage und fuer Leerlauf. Gilt fuer den JDK-HttpServer,
+        // wird nur gesetzt, wenn nicht schon jemand anderes einen Wert vorgegeben hat.
+        if (System.getProperty("sun.net.httpserver.maxReqTime") == null) {
+            System.setProperty("sun.net.httpserver.maxReqTime", "20");
+        }
+        if (System.getProperty("sun.net.httpserver.idleInterval") == null) {
+            System.setProperty("sun.net.httpserver.idleInterval", "30");
+        }
         InetSocketAddress address = bind == null || bind.isBlank() ? new InetSocketAddress(port) : new InetSocketAddress(bind, port);
         if (ssl != null) {
             HttpsServer https = HttpsServer.create(address, 0);
@@ -74,7 +83,7 @@ final class WebShareServer {
             server = HttpServer.create(address, 0);
         }
         server.createContext("/s/", this::handle);
-        server.setExecutor(Executors.newFixedThreadPool(6, r -> {
+        server.setExecutor(Executors.newFixedThreadPool(16, r -> {
             Thread t = new Thread(r, "VoiceChatMusik-WebShare");
             t.setDaemon(true);
             return t;
