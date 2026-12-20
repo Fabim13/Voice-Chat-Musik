@@ -345,4 +345,14 @@ class WebShareServerTest {
         assertFalse(page.contains("<details id=\"how\" open"), "Anleitung ist anfangs zugeklappt");
         assertTrue(page.contains("Anleitung ausführlich"));
     }
+
+    @Test
+    void pageOffersAutomaticVolumeLeveling() throws Exception {
+        LiveStream s = create("Anna", "Bandraum");
+        String page = get("/s/" + s.token()).body();
+        for (String must : new String[]{"id=\"agc\"", "Lautstärke automatisch angleichen", "registerProcessor('agc'", "Nur der Regler hier zählt",
+                "Wenn ich bei YouTube oder Spotify leiser stelle"}) {
+            assertTrue(page.contains(must), "Seite enthält nicht: " + must);
+        }
+    }
 }
