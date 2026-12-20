@@ -161,6 +161,10 @@
     <p>Hier stellst du ein, <b>wie laut die anderen deine Musik hören</b>. Das kannst du auch während der Übertragung ändern.</p>
     <label class="chk"><input type="checkbox" id="agc" checked>
       <span><b>Lautstärke automatisch angleichen</b> (empfohlen)</span></label>
+    <div id="agc-mode" style="margin:.2rem 0 .3rem 2.3rem">
+      <label class="chk" style="margin:.2rem 0"><input type="radio" name="agcmode" value="fast" checked><span><b>Schnell</b> (empfohlen): Der Regler bei YouTube wird in etwa einer Sekunde ausgeglichen. Die Musik klingt dabei etwas gleichmäßiger.</span></label>
+      <label class="chk" style="margin:.2rem 0"><input type="radio" name="agcmode" value="soft"><span><b>Sanft</b>: schont die Dynamik der Musik, braucht nach einer Änderung aber einige Sekunden.</span></label>
+    </div>
     <p class="note" id="agc-note" style="margin:0 0 .8rem 2.3rem"></p>
     <div class="volrow">
       <button id="volminus" class="grey" aria-label="Leiser">−</button>
@@ -216,6 +220,7 @@
     <h3>Wird auch mein Mikrofon übertragen?</h3>
     <ul><li>Nein. Es wird nur der Ton des geteilten Tabs übertragen. Deine Stimme läuft ganz normal über den Voice Chat von Minecraft.</li></ul>
   </details>
+  <p class="note" style="text-align:center;margin-top:2rem">VoiceChatMusik {{VERSION}}</p>
 </main>
 <script>
 (() => {
@@ -304,14 +309,19 @@
   // Automatische Lautstärke: gleicht aus, wie laut der Tab selbst eingestellt ist (z. B. YouTube-Regler), damit nur dieser Regler zählt
   const agcBox = $('agc');
   try { const a = localStorage.getItem('vcm-agc'); if (a !== null) agcBox.checked = a === '1'; } catch (e) {}
+  const modeRadios = document.querySelectorAll('input[name=agcmode]');
+  function agcMode() { const r = document.querySelector('input[name=agcmode]:checked'); return r ? r.value : 'fast'; }
+  try { const m = localStorage.getItem('vcm-agc-mode'); if (m) modeRadios.forEach(r => { r.checked = r.value === m; }); } catch (e) {}
   function updateAgc() {
     $('agc-note').textContent = agcBox.checked
       ? 'An: Der Lautstärkeregler bei YouTube, Spotify & Co. ändert nicht mehr, wie laut es bei der Gruppe ankommt. Nur der Regler hier zählt.'
       : 'Aus: Die Lautstärke aus dem Tab wird übernommen. Stellst du bei YouTube leiser, wird es auch für die Gruppe leiser.';
-    if (agcNode) agcNode.port.postMessage({ on: agcBox.checked });
-    try { localStorage.setItem('vcm-agc', agcBox.checked ? '1' : '0'); } catch (e) {}
+    modeRadios.forEach(r => { r.disabled = !agcBox.checked; });
+    if (agcNode) agcNode.port.postMessage({ on: agcBox.checked, mode: agcMode() });
+    try { localStorage.setItem('vcm-agc', agcBox.checked ? '1' : '0'); localStorage.setItem('vcm-agc-mode', agcMode()); } catch (e) {}
   }
   agcBox.onchange = updateAgc;
+  modeRadios.forEach(r => { r.onchange = updateAgc; });
   updateAgc();
 
   // ---------- Senden (mehrere nummerierte Blöcke parallel) ----------
@@ -385,12 +395,21 @@
         this.on = true; this.ps = 0; this.g = 1;
         this.target = 0.16;                      // Ziel: etwa -16 dBFS (RMS)
         this.cap = 0.25;                         // so laut darf ein einzelner kurzer Block höchstens werden (Schutz vor Ausreißern)
-        const dt = 128 / sampleRate;
-        this.aAtk = 1 - Math.exp(-dt / 0.05);    // Pegelmessung: wird es lauter, sofort reagieren
-        this.aRel = 1 - Math.exp(-dt / 0.8);     // ... wird es leiser, in etwa einer Sekunde
-        this.up = Math.pow(10, 6 * dt / 20);     // Verstärkung steigt höchstens 6 dB pro Sekunde
-        this.down = Math.pow(10, 40 * dt / 20);  // ... und sinkt bis zu 40 dB pro Sekunde
-        this.port.onmessage = e => { if (e.data && 'on' in e.data) this.on = !!e.data.on; };
+        this.dt = 128 / sampleRate;
+        this.aAtk = 1 - Math.exp(-this.dt / 0.05);   // Pegelmessung: wird es lauter, sofort reagieren
+        this.down = Math.pow(10, 60 * this.dt / 20); // Verstärkung sinkt bis zu 60 dB pro Sekunde
+        this.setMode('fast');
+        this.port.onmessage = e => {
+          if (!e.data) return;
+          if ('on' in e.data) this.on = !!e.data.on;
+          if ('mode' in e.data) this.setMode(e.data.mode);
+        };
+      }
+      setMode(mode) {
+        // schnell: ≈ 1 s bis ein um 20 dB leiser gestellter Tab wieder auf Pegel ist; sanft: einige Sekunden
+        const fast = mode !== 'soft';
+        this.aRel = 1 - Math.exp(-this.dt / (fast ? 0.2 : 0.8));
+        this.up = Math.pow(10, (fast ? 30 : 6) * this.dt / 20);
       }
       process(inputs, outputs) {
         const inp = inputs[0], out = outputs[0];
@@ -404,7 +423,7 @@
         let wanted = 1;
         if (this.on) {
           const rms = Math.sqrt(this.ps);
-          wanted = rms > 0.0005 ? Math.min(31.6, Math.max(0.05, this.target / rms)) : this.g;   // < -66 dBFS = Stille: halten
+          wanted = rms > 0.0005 ? Math.min(100, Math.max(0.05, this.target / rms)) : this.g;   // < -66 dBFS = Stille: halten (maximal +40 dB Verstärkung)
         }
         if (wanted > this.g) this.g = Math.min(wanted, this.g * this.up);
         else this.g = Math.max(wanted, this.g / this.down);
@@ -442,7 +461,7 @@
     URL.revokeObjectURL(url);
     const src = ctx.createMediaStreamSource(new MediaStream([audio[0]]));
     agcNode = new AudioWorkletNode(ctx, 'agc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
-    agcNode.port.postMessage({ on: agcBox.checked });
+    agcNode.port.postMessage({ on: agcBox.checked, mode: agcMode() });
     volGain = ctx.createGain(); volGain.gain.value = volume();
     const node = new AudioWorkletNode(ctx, 'p', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
     const mute = ctx.createGain(); mute.gain.value = 0;

@@ -47,8 +47,12 @@ Spotify-App `open.spotify.com`. Die Seite fragt nur Tabs an, prüft die Auswahl 
 
 **Lautstärke:** Die Seite hat einen Regler (0–200 %). Dazu gibt es den Haken **„Lautstärke automatisch angleichen“** (standardmäßig an): Ein Browser teilt den
 Ton so, wie der Tab ihn abspielt – stellt jemand bei YouTube/Spotify leiser, würde es auch für die Gruppe leiser. Mit dem Haken gleicht die Seite das aus
-(Zielpegel etwa −16 dBFS; nach einer Änderung in rund 5 Sekunden wieder ausgeglichen; kurze laute Ausreißer werden sofort abgefangen, bei Stille bleibt die
-Verstärkung stehen), und **nur der Regler auf der Seite** bestimmt die Lautstärke. Ohne den Haken gilt die Lautstärke aus dem Tab.
+(Zielpegel etwa −16 dBFS), und **nur der Regler auf der Seite** bestimmt die Lautstärke. Zwei Stufen:
+- **Schnell** (Standard): ein um 20 oder 40 dB leiser gestellter Tab ist nach etwa 1–2 Sekunden wieder auf Pegel; die Musik klingt dabei gleichmäßiger
+  (Lautstärkeschwankungen von einigen Sekunden werden stark eingeebnet).
+- **Sanft:** schont die Dynamik der Musik, braucht nach einer Änderung aber einige Sekunden (etwa 5 s für 20 dB).
+Kurze laute Ausreißer werden in beiden Stufen sofort abgefangen, bei Stille bleibt die Verstärkung stehen (maximal +40 dB). Ohne den Haken gilt die Lautstärke aus dem Tab.
+Unten auf der Seite steht die Plugin-Version („VoiceChatMusik x.y.z“) – so sieht man sofort, welche Version auf dem Server läuft (die Seite kommt aus dem Plugin-Jar).
 
 **Direkt zum Anklicken:** Oben auf der Seite stehen die gängigen Musikdienste als Knöpfe (YouTube, YouTube Music, Spotify, Apple Music, SoundCloud,
 Amazon Music, Deezer, TIDAL). Sie öffnen sich in einem **neuen Tab** (ohne Zugriff auf die Share-Seite). Die ausführliche Anleitung mit Bild ist

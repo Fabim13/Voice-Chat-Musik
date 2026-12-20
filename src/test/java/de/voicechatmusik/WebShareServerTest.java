@@ -355,4 +355,16 @@ class WebShareServerTest {
             assertTrue(page.contains(must), "Seite enthält nicht: " + must);
         }
     }
+
+    @Test
+    void pageShowsPluginVersionAndOffersFastAndSoftLeveling() throws Exception {
+        server.setVersion("9.8.7");
+        LiveStream s = create("Anna", "Bandraum");
+        String page = get("/s/" + s.token()).body();
+        assertTrue(page.contains("VoiceChatMusik 9.8.7"), "Version unten auf der Seite");
+        assertFalse(page.contains("{{"), "alle Platzhalter ersetzt");
+        for (String must : new String[]{"name=\"agcmode\" value=\"fast\" checked", "name=\"agcmode\" value=\"soft\"", "Schnell", "Sanft"}) {
+            assertTrue(page.contains(must), must);
+        }
+    }
 }
