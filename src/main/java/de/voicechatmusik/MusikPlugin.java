@@ -93,6 +93,7 @@ public final class MusikPlugin extends JavaPlugin implements CommandExecutor, Ta
                 mode = "https (automatisch erzeugtes Zertifikat)";
             }
             web = new WebShareServer(getConfig().getString("webshare.bind", "0.0.0.0"), port, ssl, this::onShareConnect);
+            web.setVersion(getDescription().getVersion());
             web.start();
             String url = getConfig().getString("webshare.public-url", "");
             webPublicUrl = url == null || url.isBlank() ? null : url.replaceAll("/+$", "");

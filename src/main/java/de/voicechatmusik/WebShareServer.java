@@ -48,6 +48,7 @@ final class WebShareServer {
     private final String page;
     private final Map<String, LiveStream> streams = new ConcurrentHashMap<>();
     private final Function<LiveStream, String> onConnect;
+    private volatile String version = "dev";
     private final ScheduledExecutorService cleaner = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "VoiceChatMusik-WebShare-Cleaner");
         t.setDaemon(true);
@@ -90,6 +91,11 @@ final class WebShareServer {
         SSLContext ctx = SSLContext.getInstance("TLS");
         ctx.init(kmf.getKeyManagers(), null, null);
         return ctx;
+    }
+
+    /** Plugin-Version, die unten auf der Seite angezeigt wird (hilft zu erkennen, welche Version läuft). */
+    void setVersion(String version) {
+        this.version = version == null ? "dev" : version;
     }
 
     void start() {
@@ -170,7 +176,7 @@ final class WebShareServer {
                     html(ex, 404, "<!doctype html><meta charset=utf-8><title>Abgelaufen</title><body style=\"font-family:sans-serif;padding:2rem\">"
                             + "<h2>Dieser Link ist abgelaufen.</h2><p>Gib im Spiel erneut <code>/music share</code> ein.</p>");
                 } else {
-                    html(ex, 200, page.replace("{{GROUP}}", escape(stream.groupName())).replace("{{PLAYER}}", escape(stream.playerName())));
+                    html(ex, 200, page.replace("{{GROUP}}", escape(stream.groupName())).replace("{{PLAYER}}", escape(stream.playerName())).replace("{{VERSION}}", escape(version)));
                 }
                 return;
             }
